@@ -18,7 +18,7 @@ import {
   type StatKey,
   type Tier,
 } from "./data";
-import { tierOf, wornStats, type GameState } from "./engine";
+import { tierOf, type GameState } from "./engine";
 
 export type Wellbeing = "fine" | "tired" | "sick";
 
@@ -115,14 +115,12 @@ export interface DugongLine {
 /** guiding lines that pick up a rest suggestion when stress runs high */
 const REST_HINT_NOTICES = new Set(["payday", "menu", "planOpened", "added", "removed"]);
 
-/** For a contest (해커톤, 시험): point at the choice judged on the researcher's best stat, outfit included. */
+/** For a contest (해커톤, 시험): a hint on how to choose, never the answer. */
 function contestTip(state: GameState): string {
-  const choices = EVENTS[state.event!.id].choices.filter((c) => c.contest);
-  if (!choices.length) return "";
-  const stats = wornStats(state);
-  const best = choices.reduce((a, b) => (stats[b.contest!.stat] > stats[a.contest!.stat] ? b : a));
-  const name = STAT_INFO[best.contest!.stat].name;
-  return ` 💡 지금은 ${name}이 제일 높으니 *${best.label}*${josa(best.label, "이", "가")} 유리하듀공!`;
+  const id = state.event!.id;
+  if (!EVENTS[id].choices.some((c) => c.contest)) return "";
+  const what = id === "exam" ? "복습 방향" : "주제";
+  return ` 💡 ${what}마다 승부하는 능력치가 달라요. 내가 *제일 자신 있는* 능력치를 찾아보세듀공!`;
 }
 
 export function dugongLine(state: GameState): DugongLine {

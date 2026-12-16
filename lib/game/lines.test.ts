@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 
+import { EVENTS } from "./data";
 import { createGame, gameReducer, type GameState } from "./engine";
 import { dugongLine, dugongMood, endingLines, wellbeing } from "./lines";
 
@@ -107,18 +108,16 @@ describe("해커톤과 시험에서 듀공의 팁", () => {
     return { ...s, stats: { ...s.stats, ...stats }, outfit, closet: outfit ? [outfit] : [] };
   }
 
-  test("해커톤에서는 지금 가장 높은 능력치로 승부하는 주제를 추천한다", () => {
-    expect(dugongLine(eventOf(6, { tech: 50, prob: 30, collab: 20 })).text).toContain("기술력이 제일 높으니 *AI 코드 자동화 도구*");
-    expect(dugongLine(eventOf(6, { tech: 20, prob: 30, collab: 50 })).text).toContain("협업력이 제일 높으니 *AI 협업 플랫폼*");
+  // the user asked for a hint, not the answer: how to choose, never which choice
+  test.each([6, 11])("%i월 해커톤·시험에서는 제일 자신 있는 능력치를 찾아보라는 힌트만 주고 선택지 이름은 말하지 않는다", (month) => {
+    const s = eventOf(month, { tech: 50, prob: 30, comm: 20, collab: 20 });
+    const text = dugongLine(s).text;
+    expect(text).toContain("💡");
+    expect(text).toContain("제일 자신 있는");
+    for (const c of EVENTS[s.event!.id].choices) expect(text).not.toContain(c.label);
   });
 
-  test("시험에서도 가장 높은 능력치의 복습 방향을 추천하고, 입은 옷의 효과까지 따진다", () => {
-    expect(dugongLine(eventOf(11, { tech: 20, prob: 40, comm: 30 })).text).toContain("문제해결력이 제일 높으니 *버그 분석 위주 복습*");
-    // the knit sweater adds 소통력 +15: 30 → 45 beats 문제해결력 40
-    expect(dugongLine(eventOf(11, { tech: 20, prob: 40, comm: 30 }, "cloth2")).text).toContain("소통력이 제일 높으니 *상황 판단 위주 복습*");
-  });
-
-  test("순위로 보상이 정해지는 긴급 메일에는 승부 팁을 붙이지 않는다", () => {
-    expect(dugongLine(eventOf(3, { tech: 50 })).text).not.toContain("제일 높으니");
+  test("순위로 보상이 정해지는 긴급 메일에는 힌트를 붙이지 않는다", () => {
+    expect(dugongLine(eventOf(3, { tech: 50 })).text).not.toContain("💡");
   });
 });
