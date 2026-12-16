@@ -195,6 +195,15 @@ describe("일정 짜기", () => {
 });
 
 describe("활동 결과", () => {
+  // the user asked for symmetric activities: main +12, partner +5, the opposite stat −3
+  test.each([
+    ["meet", { comm: 12, collab: 5, tech: -3, hp: -5, st: 8 }],
+    ["team", { collab: 12, comm: 5, prob: -3, hp: -6, st: 8 }],
+  ] as const)("체력 70에서 %s를 하면 주력 +12, 짝 능력치 +5, 반대쪽 −3이다", (activity, delta) => {
+    const s = apply(plan(started(), [activity, "rest", "code"]), { type: "run" });
+    expect(s.results[0].delta).toEqual(delta);
+  });
+
   test("체력 70에서 코딩 집중을 하면 기술력 +12, 문제해결력 +5, 체력 −8, 스트레스 +8", () => {
     const s = runWeek(started(), "code");
     const week = s.results[0];
@@ -307,7 +316,8 @@ describe("활동 결과", () => {
     expect(s.phase).toBe("menu");
     expect(s.results).toHaveLength(4);
     expect(s.results[3].tier).toBe("tired");
-    expect(s.stats).toEqual({ tech: 26, prob: 31, comm: 23, collab: 20, charm: 10, hp: 41, st: 53 });
+    // worked by hand with the symmetric activities (meet: 소통 12 협업 5 기술 −3, team: 협업 12 소통 5 문제해결 −3)
+    expect(s.stats).toEqual({ tech: 24, prob: 24, comm: 23, collab: 22, charm: 10, hp: 41, st: 56 });
   });
 });
 
@@ -334,7 +344,7 @@ describe("진급 평가와 엔딩", () => {
     });
   });
 
-  test("78점 이상이고 개발 역량 비율이 더 높으면 레전드 개발자, 조직 역량이 더 높으면 리더다", () => {
+  test("기준 이상이고 개발 역량 비율이 더 높으면 레전드 개발자, 조직 역량이 더 높으면 리더다", () => {
     // dev 40/40 vs org 24/30
     expect(judge(stats({ tech: 100, prob: 100, comm: 80, collab: 80 }), { hackathon: 15, exam: 10 })).toMatchObject({
       total: 89,
@@ -347,20 +357,24 @@ describe("진급 평가와 엔딩", () => {
     });
   });
 
-  // the user lowered the bar from 85 to 78: the best simulated years score 78–81
-  test("레전드와 리더는 78점부터이고, 77점이면 평범하지만 성공한 연구원이다", () => {
+  // the user wants about 2 in 10 focused years to reach these; a simulated player population puts that at 74 and 72
+  test("개발 쪽이 강하면 74점부터 레전드, 73점이면 평범하지만 성공한 연구원이다", () => {
     const bonus = { hackathon: 15, exam: 15 };
-    // dev 34 + org 14 + 30 = 78, dev side stronger
-    expect(judge(stats({ tech: 85, prob: 85, comm: 47, collab: 47 }), bonus)).toMatchObject({ total: 78, ending: "legend" });
-    // dev 34 + org 13 + 30 = 77
-    expect(judge(stats({ tech: 85, prob: 85, comm: 43, collab: 43 }), bonus)).toMatchObject({ total: 77, ending: "success" });
-    // dev 24 + org 24 + 30 = 78, org side stronger
-    expect(judge(stats({ tech: 60, prob: 60, comm: 80, collab: 80 }), bonus)).toMatchObject({ total: 78, ending: "leader" });
-    // dev 24 + org 23 + 30 = 77
-    expect(judge(stats({ tech: 60, prob: 60, comm: 77, collab: 77 }), bonus)).toMatchObject({ total: 77, ending: "success" });
+    // dev 32 + org 12 + 30 = 74
+    expect(judge(stats({ tech: 80, prob: 80, comm: 40, collab: 40 }), bonus)).toMatchObject({ total: 74, ending: "legend" });
+    // dev 32 + org 11 + 30 = 73
+    expect(judge(stats({ tech: 80, prob: 80, comm: 37, collab: 37 }), bonus)).toMatchObject({ total: 73, ending: "success" });
   });
 
-  test("65–77점이면 평범하지만 성공한 연구원, 그 아래는 만년 연구원이다", () => {
+  test("조직 쪽이 강하면 72점부터 리더, 71점이면 평범하지만 성공한 연구원이다", () => {
+    const bonus = { hackathon: 15, exam: 15 };
+    // dev 18 + org 24 + 30 = 72
+    expect(judge(stats({ tech: 45, prob: 45, comm: 80, collab: 80 }), bonus)).toMatchObject({ total: 72, ending: "leader" });
+    // dev 18 + org 23 + 30 = 71
+    expect(judge(stats({ tech: 45, prob: 45, comm: 77, collab: 77 }), bonus)).toMatchObject({ total: 71, ending: "success" });
+  });
+
+  test("레전드·리더 기준 아래 65점 이상이면 평범하지만 성공한 연구원, 그 아래는 만년 연구원이다", () => {
     // dev 32 + org 18 + 10 + 10 = 70
     expect(judge(stats({ tech: 80, prob: 80, comm: 60, collab: 60 }), { hackathon: 10, exam: 10 })).toMatchObject({
       total: 70,
