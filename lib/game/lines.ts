@@ -22,11 +22,10 @@ import { tierOf, type GameState } from "./engine";
 
 export type Wellbeing = "fine" | "tired" | "sick";
 
-/** How the researcher looks: stress 50–79 or a tired hp tier is tired; stress 80+ or exhaustion is sick. */
+/** How the researcher looks, by stress alone: 0–49 fine, 50–79 tired, 80+ sick. (hp shows as work efficiency.) */
 export function wellbeing(state: GameState): Wellbeing {
-  const tier = tierOf(state.stats.hp);
-  if (state.stats.st >= SICK_STRESS || tier === "exhausted") return "sick";
-  if (state.stats.st >= TIRED_STRESS || tier === "tired") return "tired";
+  if (state.stats.st >= SICK_STRESS) return "sick";
+  if (state.stats.st >= TIRED_STRESS) return "tired";
   return "fine";
 }
 
@@ -35,12 +34,20 @@ export const won = (v: number) => `${v.toLocaleString("ko-KR")}만 원`;
 export const outfitName = (id: OutfitId | null) =>
   id ? OUTFITS.find((o) => o.id === id)!.name : "기본 옷";
 
+/** final consonant of the last syllable (0: none) */
+function finalOf(word: string): number {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  return code >= 0 && code < 11172 ? code % 28 : 0;
+}
+
 /** 으로/로: 로 after a vowel or a final ㄹ */
 function toParticle(word: string): string {
-  const code = word.charCodeAt(word.length - 1) - 0xac00;
-  const final = code >= 0 && code < 11172 ? code % 28 : 0;
+  const final = finalOf(word);
   return final === 0 || final === 8 ? "로" : "으로";
 }
+
+/** 이/가, 은/는 and the like: `withFinal` after a final consonant, else `without` */
+const josa = (word: string, withFinal: string, without: string) => (finalOf(word) ? withFinal : without);
 
 export function formatEffect(effect: StatDelta): string {
   return (Object.entries(effect) as [StatKey, number][])
@@ -101,6 +108,8 @@ export interface DugongLine {
   text: string;
   /** the dugong shakes and looks surprised */
   warn: boolean;
+  /** the line worries about the researcher's condition; the face follows it */
+  worried?: boolean;
 }
 
 /** guiding lines that pick up a rest suggestion when stress runs high */
@@ -109,7 +118,7 @@ const REST_HINT_NOTICES = new Set(["payday", "menu", "planOpened", "added", "rem
 export function dugongLine(state: GameState): DugongLine {
   const line = noticeLine(state);
   if (state.stats.st >= TIRED_STRESS && REST_HINT_NOTICES.has(state.notice.type))
-    return { ...line, text: `${line.text} 스트레스가 많이 쌓였듀공… 이번 달엔 *휴식*을 넣어 보는 건 어때요?` };
+    return { ...line, worried: true, text: `${line.text} 스트레스가 많이 쌓였듀공… 이번 달엔 *휴식*을 넣어 보는 건 어때요?` };
   return line;
 }
 
@@ -127,7 +136,7 @@ function noticeLine(state: GameState): DugongLine {
       return say("이번 달 쇼핑은 이미 끝났듀공. 다음 월급날에 와요!", true);
     case "insufficientFunds": {
       const item = [...ITEMS, ...OUTFITS].find((it) => it.id === n.item)!;
-      return say(`돈이 모자라듀공… *${item.name}*은(는) ${won(item.price)}이에요.`, true);
+      return say(`돈이 모자라듀공… *${item.name}*${josa(item.name, "은", "는")} ${won(item.price)}이에요.`, true);
     }
     case "itemLimit":
       return say(`엘지마트는 한 달에 *${ITEMS_PER_MONTH}개*까지만 살 수 있듀공. 다음 월급날에 또 와요!`, true);
@@ -179,6 +188,9 @@ function noticeLine(state: GameState): DugongLine {
     case "week": {
       const r = state.results[state.results.length - 1];
       if (r.activity === "sick") return say("푹 쉬어야 해요듀공…");
+      const lines = WEEK_LINES[r.activity];
+      // a finished rest is good news, whatever stress is left
+      if (r.activity === "rest" && tierOf(state.stats.hp) !== "exhausted") return say(lines[(state.month + r.startWeek) % lines.length]);
       if (tierOf(state.stats.hp) === "exhausted" && r.activity === "rest")
         return say("아직 체력이 바닥이듀공… 조금 더 쉬어야 해요.", true);
       if (tierOf(state.stats.hp) === "exhausted")
@@ -187,34 +199,49 @@ function noticeLine(state: GameState): DugongLine {
           true
         );
       if (state.stats.st >= 80) return say("스트레스가 위험 수위듀공! 쉬어 가는 것도 실력이에요.", true);
-      if (state.stats.st >= TIRED_STRESS) return say("스트레스가 꽤 쌓였듀공… 다음 달엔 *휴식*을 취해 보는 건 어때요?");
-      const lines = WEEK_LINES[r.activity];
+      if (state.stats.st >= TIRED_STRESS)
+        return { ...say("스트레스가 꽤 쌓였듀공… 다음 달엔 *휴식*을 취해 보는 건 어때요?"), worried: true };
       return say(lines[(state.month + r.startWeek) % lines.length]);
     }
     case "monthEnd":
       return state.month === LAST_MONTH
         ? say("1년이 끝났듀공! 드디어 *연말 평가* 날이에요. 두근두근…")
         : say(`*${state.month}월*이 끝났듀공. 수고했어요, 연구원님!`);
-    case "ending":
-      return say(`*${ENDINGS[state.ending!.ending].name}*이 되었듀공!`);
+    case "ending": {
+      const name = ENDINGS[state.ending!.ending].name;
+      return say(`*${name}*${josa(name, "이", "가")} 되었듀공!`);
+    }
   }
 }
 
 export type DugongMood = "basic" | "happy" | "sad" | "sick" | "surprise";
 
-const HAPPY_NOTICES = new Set(["payday", "bought", "outfitBought", "eventResult"]);
+const HAPPY_NOTICES = new Set(["payday", "bought", "outfitTried", "outfitBought", "outfitWorn"]);
 
-/** The dugong reacts: forced rest, a sudden event, warnings, a worn-out researcher, good news. */
+/** How an event result went: the stat rank, or the contest tier (a prize is good, a 0-point tier is bad). */
+export function eventMood(state: GameState): DugongMood {
+  const e = state.event!;
+  if (e.rank !== undefined) return e.rank <= 1 ? "happy" : e.rank === 3 ? "sad" : "basic";
+  const contest = EVENTS[e.id].choices[e.choice!].contest;
+  if (!contest) return "basic";
+  const tier = contest.tiers.findIndex((t) => t.label === e.outcome);
+  if (tier < contest.tiers.length - 1) return "happy";
+  return contest.tiers[tier].points > 0 ? "basic" : "sad";
+}
+
+/**
+ * The face follows what the dugong says: forced rest, a sudden event or a warning, an event result,
+ * a line worrying about the researcher (sad or sick by condition), good news, otherwise calm.
+ */
 export function dugongMood(state: GameState): DugongMood {
   const current = state.phase === "run" ? state.results[state.results.length - 1] : undefined;
   if (current?.activity === "sick") return "sick";
-  if (state.phase === "event" || dugongLine(state).warn) return "surprise";
-  const rank = state.phase === "eventResult" ? state.event?.rank : undefined;
-  if (rank !== undefined) return rank <= 1 ? "happy" : rank === 3 ? "sad" : "basic";
-  const looks = wellbeing(state);
-  if (looks === "sick") return "sick";
-  if (looks === "tired") return "sad";
-  return HAPPY_NOTICES.has(state.notice.type) ? "happy" : "basic";
+  const line = dugongLine(state);
+  if (state.phase === "event" || line.warn) return "surprise";
+  if (state.phase === "eventResult") return eventMood(state);
+  if (line.worried) return wellbeing(state) === "sick" ? "sick" : "sad";
+  if (HAPPY_NOTICES.has(state.notice.type) || (state.notice.type === "week" && current?.activity === "rest")) return "happy";
+  return "basic";
 }
 
 export const ENDINGS: Record<
@@ -296,7 +323,7 @@ export function endingLines(state: GameState): string[] {
   const opening =
     j.ending === "rich"
       ? `연말 평가 날, 통장을 열어 보니 *${won(state.money)}*이 모여 있었다!`
-      : `연말 평가 결과, 총점 *${j.total}점*! 나는 *${e.name}*이 되었다.`;
+      : `연말 평가 결과, 총점 *${j.total}점*! 나는 *${e.name}*${josa(e.name, "이", "가")} 되었다.`;
   return [opening, ...e.lines];
 }
 
