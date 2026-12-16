@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 
+import { EVENTS } from "./data";
 import { createGame, gameReducer, type GameState } from "./engine";
 import { dugongLine, dugongMood, endingLines, wellbeing } from "./lines";
 
@@ -93,5 +94,30 @@ describe("엔딩과 안내 대사의 조사", () => {
     });
     expect(dugongLine(poor("laptop")).text).toContain("*개발용 노트북*은 200만 원");
     expect(dugongLine(poor("chair")).text).toContain("*게이밍 의자*는 100만 원");
+  });
+});
+
+describe("해커톤과 시험에서 듀공의 팁", () => {
+  /** `month`'s event screen, with stats set as given once it shows */
+  function eventOf(month: number, stats: Partial<GameState["stats"]>, outfit: GameState["outfit"] = null): GameState {
+    let s: GameState = { ...gameReducer(createGame(), { type: "start" }), month };
+    s = gameReducer(s, { type: "openPlan" });
+    s = gameReducer(s, { type: "addActivity", activity: "rest" });
+    s = gameReducer(s, { type: "addActivity", activity: "rest" });
+    s = gameReducer(gameReducer(s, { type: "run" }), { type: "skipRest" });
+    return { ...s, stats: { ...s.stats, ...stats }, outfit, closet: outfit ? [outfit] : [] };
+  }
+
+  // the user asked for a hint, not the answer: how to choose, never which choice
+  test.each([6, 11])("%i월 해커톤·시험에서는 제일 자신 있는 능력치를 찾아보라는 힌트만 주고 선택지 이름은 말하지 않는다", (month) => {
+    const s = eventOf(month, { tech: 50, prob: 30, comm: 20, collab: 20 });
+    const text = dugongLine(s).text;
+    expect(text).toContain("💡");
+    expect(text).toContain("제일 자신 있는");
+    for (const c of EVENTS[s.event!.id].choices) expect(text).not.toContain(c.label);
+  });
+
+  test("순위로 보상이 정해지는 긴급 메일에는 힌트를 붙이지 않는다", () => {
+    expect(dugongLine(eventOf(3, { tech: 50 })).text).not.toContain("💡");
   });
 });

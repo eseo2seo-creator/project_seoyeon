@@ -13,6 +13,9 @@ import {
   LIVING_COST,
   MONTH_EVENTS,
   OUTFITS,
+  LEADER_SCORE,
+  LEGEND_SCORE,
+  PROMOTION_SCORE,
   OWN_PATH_CHARM,
   RICH_MONEY,
   SALARY,
@@ -276,12 +279,15 @@ export function judge(stats: Stats, bonus: Bonus, money = 0): Judgement {
   const dev = Math.round(((stats.tech + stats.prob) / 200) * 40);
   const org = Math.round(((stats.comm + stats.collab) / 200) * 30);
   const total = dev + org + bonus.hackathon + bonus.exam;
+  // which side the year leaned to, by share of each maximum
+  const devSide = dev / 40 >= org / 30;
   let ending: EndingKey;
   if (money >= RICH_MONEY) ending = "rich";
   // high charm and a work stat dropped to 0: they leave for their own path
   else if (stats.charm >= OWN_PATH_CHARM && WORK_STATS.some((k) => stats[k] === 0)) ending = "ownPath";
-  else if (total >= 85) ending = dev / 40 >= org / 30 ? "legend" : "leader";
-  else ending = total >= 65 ? "success" : "stuck";
+  else if (devSide && total >= LEGEND_SCORE) ending = "legend";
+  else if (!devSide && total >= LEADER_SCORE) ending = "leader";
+  else ending = total >= PROMOTION_SCORE ? "success" : "stuck";
   return { dev, org, hackathon: bonus.hackathon, exam: bonus.exam, total, ending };
 }
 

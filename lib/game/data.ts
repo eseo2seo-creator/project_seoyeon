@@ -76,7 +76,7 @@ export const ACTIVITIES: Record<ActivityKey, Activity> = {
     name: "고객사 미팅",
     icon: "🎧",
     weeks: 1,
-    gain: { prob: 3, comm: 12, collab: 3 },
+    gain: { comm: 12, collab: 5 },
     cost: { hp: -5, st: 8, tech: -3 },
     verb: "고객사와 화상회의를 했다",
   },
@@ -84,8 +84,8 @@ export const ACTIVITIES: Record<ActivityKey, Activity> = {
     name: "팀 프로젝트",
     icon: "📋",
     weeks: 1,
-    gain: { tech: 3, prob: 3, comm: 5, collab: 12 },
-    cost: { hp: -6, st: 5 },
+    gain: { collab: 12, comm: 5 },
+    cost: { hp: -6, st: 8, prob: -3 },
     verb: "화이트보드 앞에서 팀 프로젝트를 했다",
   },
   rest: {
@@ -160,6 +160,15 @@ export const RICH_MONEY = 1700;
 export const TIRED_STRESS = 50;
 /** stress at which the researcher looks sick (ice bag, thermometer) */
 export const SICK_STRESS = 80;
+
+/**
+ * Promotion scores for 전설의 개발자 and 차세대 리더, set so that about 2 in 10 simulated players
+ * who focus on one side reach it. Leader is lower because 조직 역량 tops out at 30, 개발 역량 at 40.
+ */
+export const LEGEND_SCORE = 74;
+export const LEADER_SCORE = 72;
+/** promotion score for 평범하지만 성공한 연구원 */
+export const PROMOTION_SCORE = 65;
 
 /** charm at which the researcher leaves for their own path, whatever the score */
 export const OWN_PATH_CHARM = 70;
@@ -248,7 +257,8 @@ export const EVENTS: Record<EventId, MonthEvent> = {
   },
   hackathon: {
     title: "상반기 AI 해커톤",
-    intro: "드디어 *AI 해커톤*이듀공! 주제에 따라 유리한 능력치가 달라요.",
+    // 듀공 adds a tip naming the topic that suits the researcher best
+    intro: "드디어 *AI 해커톤*이듀공!",
     choices: [
       { icon: "🤖", label: "AI 코드 자동화 도구", contest: hackathon("tech") },
       { icon: "🔍", label: "AI 버그 분석 시스템", contest: hackathon("prob") },
@@ -267,7 +277,7 @@ export const EVENTS: Record<EventId, MonthEvent> = {
   },
   exam: {
     title: "하반기 역량인증 시험",
-    intro: "*역량인증 시험* 날이듀공! 어느 쪽을 중점으로 준비했나요?",
+    intro: "*역량인증 시험* 날이듀공!",
     choices: [
       { icon: "💻", label: "개발 기초 위주 복습", contest: exam("tech") },
       { icon: "🐞", label: "버그 분석 위주 복습", contest: exam("prob") },

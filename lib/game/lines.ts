@@ -41,7 +41,7 @@ function finalOf(word: string): number {
 }
 
 /** 으로/로: 로 after a vowel or a final ㄹ */
-function toParticle(word: string): string {
+export function toParticle(word: string): string {
   const final = finalOf(word);
   return final === 0 || final === 8 ? "로" : "으로";
 }
@@ -115,6 +115,14 @@ export interface DugongLine {
 /** guiding lines that pick up a rest suggestion when stress runs high */
 const REST_HINT_NOTICES = new Set(["payday", "menu", "planOpened", "added", "removed"]);
 
+/** For a contest (해커톤, 시험): a hint on how to choose, never the answer. */
+function contestTip(state: GameState): string {
+  const id = state.event!.id;
+  if (!EVENTS[id].choices.some((c) => c.contest)) return "";
+  const what = id === "exam" ? "복습 방향" : "주제";
+  return ` 💡 ${what}마다 승부하는 능력치가 달라요. 내가 *제일 자신 있는* 능력치를 찾아보세듀공!`;
+}
+
 export function dugongLine(state: GameState): DugongLine {
   const line = noticeLine(state);
   if (state.stats.st >= TIRED_STRESS && REST_HINT_NOTICES.has(state.notice.type))
@@ -175,7 +183,7 @@ function noticeLine(state: GameState): DugongLine {
     case "forcedRest":
       return say(`${state.name}님이 쓰러졌듀공!! 스트레스가 한계라 *일정을 취소하고 강제 휴식*이에요…`, true);
     case "event":
-      return say(EVENTS[state.event!.id].intro);
+      return say(`${EVENTS[state.event!.id].intro}${contestTip(state)}`);
     case "eventResult": {
       const e = state.event!;
       const choice = EVENTS[e.id].choices[e.choice!];

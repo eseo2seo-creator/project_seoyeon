@@ -37,6 +37,7 @@ import {
   activityInfo,
   dugongLine,
   dugongMood,
+  toParticle,
   eventMood,
   ENDINGS,
   endingLines,
@@ -703,7 +704,7 @@ function ActionPanel({ state, dispatch }: { state: GameState; dispatch: Dispatch
               // effects stay hidden until picked; only the stat the move leans on shows
               small={
                 c.contest
-                  ? `${STAT_INFO[c.contest.stat].name}(으)로 승부`
+                  ? `${STAT_INFO[c.contest.stat].name}${toParticle(STAT_INFO[c.contest.stat].name)} 승부`
                   : c.stat
                     ? `${STAT_INFO[c.stat].icon} ${STAT_INFO[c.stat].name}`
                     : undefined
