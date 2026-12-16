@@ -334,7 +334,7 @@ describe("진급 평가와 엔딩", () => {
     });
   });
 
-  test("85점 이상이고 개발 역량 비율이 더 높으면 레전드 개발자, 조직 역량이 더 높으면 리더다", () => {
+  test("78점 이상이고 개발 역량 비율이 더 높으면 레전드 개발자, 조직 역량이 더 높으면 리더다", () => {
     // dev 40/40 vs org 24/30
     expect(judge(stats({ tech: 100, prob: 100, comm: 80, collab: 80 }), { hackathon: 15, exam: 10 })).toMatchObject({
       total: 89,
@@ -347,7 +347,20 @@ describe("진급 평가와 엔딩", () => {
     });
   });
 
-  test("65–84점이면 평범하지만 성공한 연구원, 그 아래는 만년 연구원이다", () => {
+  // the user lowered the bar from 85 to 78: the best simulated years score 78–81
+  test("레전드와 리더는 78점부터이고, 77점이면 평범하지만 성공한 연구원이다", () => {
+    const bonus = { hackathon: 15, exam: 15 };
+    // dev 34 + org 14 + 30 = 78, dev side stronger
+    expect(judge(stats({ tech: 85, prob: 85, comm: 47, collab: 47 }), bonus)).toMatchObject({ total: 78, ending: "legend" });
+    // dev 34 + org 13 + 30 = 77
+    expect(judge(stats({ tech: 85, prob: 85, comm: 43, collab: 43 }), bonus)).toMatchObject({ total: 77, ending: "success" });
+    // dev 24 + org 24 + 30 = 78, org side stronger
+    expect(judge(stats({ tech: 60, prob: 60, comm: 80, collab: 80 }), bonus)).toMatchObject({ total: 78, ending: "leader" });
+    // dev 24 + org 23 + 30 = 77
+    expect(judge(stats({ tech: 60, prob: 60, comm: 77, collab: 77 }), bonus)).toMatchObject({ total: 77, ending: "success" });
+  });
+
+  test("65–77점이면 평범하지만 성공한 연구원, 그 아래는 만년 연구원이다", () => {
     // dev 32 + org 18 + 10 + 10 = 70
     expect(judge(stats({ tech: 80, prob: 80, comm: 60, collab: 60 }), { hackathon: 10, exam: 10 })).toMatchObject({
       total: 70,

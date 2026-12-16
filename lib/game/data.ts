@@ -161,6 +161,11 @@ export const TIRED_STRESS = 50;
 /** stress at which the researcher looks sick (ice bag, thermometer) */
 export const SICK_STRESS = 80;
 
+/** promotion score for 전설의 개발자 / 차세대 리더 (the best simulated years reach 78–81) */
+export const STAR_SCORE = 78;
+/** promotion score for 평범하지만 성공한 연구원 */
+export const PROMOTION_SCORE = 65;
+
 /** charm at which the researcher leaves for their own path, whatever the score */
 export const OWN_PATH_CHARM = 70;
 
