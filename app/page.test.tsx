@@ -84,6 +84,14 @@ test("엘지패션에서 옷을 고르면 입어 보고, 구매하기를 눌러�
   expect(screen.getByTestId("money")).toHaveTextContent("50만 원");
   expect(screen.queryByRole("button", { name: /구매하기/ })).not.toBeInTheDocument();
   expect(screen.getByRole("button", { name: /별자리 드레스/ })).not.toHaveTextContent("200만 원");
+  expect(screen.getByRole("button", { name: /별자리 드레스/ })).toHaveTextContent("입는 중");
+  expect(screen.getByRole("button", { name: /기본 옷/ })).toHaveTextContent("갈아입기");
+  // the dress counts while worn: 매력 10 + 50; back in the basic outfit it is gone
+  const charm = () => document.querySelector("[data-stat=charm] .val")?.textContent;
+  expect(charm()).toBe("60");
+  fireEvent.click(screen.getByRole("button", { name: /기본 옷/ }));
+  expect(charm()).toBe("10");
+  fireEvent.click(screen.getByRole("button", { name: /별자리 드레스/ }));
   fireEvent.click(screen.getByRole("button", { name: /돌아가기/ }));
   fireEvent.click(screen.getByRole("button", { name: /쇼핑 마치기/ }));
   expect(screen.getByAltText("연구원")).toHaveAttribute("src", "/art/stand-cloth4.png");

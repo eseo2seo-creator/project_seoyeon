@@ -5,6 +5,7 @@ import {
   createGame,
   gameReducer,
   judge,
+  wornStats,
   type GameAction,
   type GameState,
 } from "./engine";
@@ -490,12 +491,47 @@ describe("옷 고르기", () => {
     ["cloth3", 50, { tech: 70 }],
     ["cloth4", 200, { charm: 100, tech: 20 }],
     ["cloth5", 300, { charm: 100, collab: 20 }],
-  ] as const)("%s은 %i만 원이고, 능력치 50에서 성장 둔화 없이 효과가 그대로 붙는다", (outfit, price, after) => {
+  ] as const)("%s은 %i만 원이고, 입고 있는 동안 능력치 50에 성장 둔화 없이 효과가 그대로 붙는다", (outfit, price, after) => {
     const shop = withStats({ ...closet(), money: 1000 }, { tech: 50, prob: 50, comm: 50, collab: 50, charm: 50 });
     const s = buy(shop, outfit);
 
     expect(s.money).toBe(1000 - price);
-    expect(s.stats).toMatchObject(after);
+    expect(wornStats(s)).toMatchObject(after);
+    // earned stats stay as they were; the outfit only counts while worn
+    expect(s.stats).toMatchObject({ tech: 50, prob: 50, comm: 50, collab: 50, charm: 50 });
+  });
+
+  test("갈아입으면 이전 옷의 효과는 빠지고 새 옷의 효과가 붙으며, 기본 옷은 효과가 없다", () => {
+    const base = { tech: 40, prob: 40, comm: 40, collab: 40, charm: 40 };
+    const dressed = buy(withStats({ ...closet(), closet: ["cloth1"] }, base), "cloth3");
+    expect(wornStats(dressed)).toMatchObject({ tech: 60, collab: 40 });
+
+    const hoodie = apply(dressed, { type: "pickOutfit", outfit: "cloth1" });
+    expect(wornStats(hoodie)).toMatchObject({ tech: 40, collab: 50 });
+    expect(hoodie.lastDelta).toEqual({ tech: -20, collab: 10 });
+
+    const plain = apply(hoodie, { type: "pickOutfit", outfit: null });
+    expect(wornStats(plain)).toMatchObject(base);
+  });
+
+  test("능력치를 깎는 옷을 벗으면 깎였던 능력치가 그대로 돌아온다", () => {
+    const dress = buy(withStats({ ...closet(), money: 1000 }, { tech: 10 }), "cloth4");
+    expect(wornStats(dress).tech).toBe(0);
+
+    const plain = apply(dress, { type: "pickOutfit", outfit: null });
+    expect(wornStats(plain).tech).toBe(10);
+  });
+
+  test("해커톤 판정과 연말 엔딩은 입은 옷까지 더한 능력치로 정한다", () => {
+    // two rests before the event take 기술력 −6: base 46 → 40, +20 from the check shirt → 60
+    const shirt = { outfit: "cloth3" as const, closet: ["cloth3" as const] };
+    const hack = apply(plan({ ...atMonth(6, { tech: 46, st: 50 }), ...shirt }, ["rest", "rest"]), { type: "run" }, { type: "skipRest" }, { type: "pickEvent", choice: 0 });
+    expect(hack.event?.outcome).toBe("대상");
+
+    // the star dress: 매력 +50 makes 70, 기술력 −30 drops to 0 → 나만의 길
+    const dress = { outfit: "cloth4" as const, closet: ["cloth4" as const], money: 0 };
+    const end = apply({ ...withStats(started(), { charm: 20, tech: 20 }), ...dress, month: 12, phase: "monthEnd" }, { type: "evaluate" });
+    expect(end.ending?.ending).toBe("ownPath");
   });
 
   test("옷은 한 달에 한 벌만 사고, 다음 달에 다시 살 수 있다", () => {
