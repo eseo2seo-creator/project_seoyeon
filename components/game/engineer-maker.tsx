@@ -628,7 +628,7 @@ function ActionPanel({ state, dispatch }: { state: GameState; dispatch: Dispatch
                 tone={TONE[k]}
                 icon={a.icon}
                 label={a.name}
-                small={`${a.weeks}주 · ${formatEffectIcons({ ...a.gain, ...a.cost })}`}
+                small={`${a.weeks}주 · ${formatEffectIcons({ ...a.gain, ...a.cost })}${a.price ? ` 💰-${a.price}` : ""}`}
                 disabled={left === 0 || a.weeks > left}
                 onClick={() => dispatch({ type: "addActivity", activity: k })}
               />
@@ -659,6 +659,11 @@ function ActionPanel({ state, dispatch }: { state: GameState; dispatch: Dispatch
                   {v}
                 </span>
               ))}
+              {r.money ? (
+                <span key={`${state.deltaSeq}-money`} className="chip down" data-testid="week-cost">
+                  보유금 {r.money}만
+                </span>
+              ) : null}
             </div>
             {r.rate < 1 && Object.keys(gains).length > 0 && (
               <div className="note" data-testid="efficiency">
@@ -719,6 +724,11 @@ function ActionPanel({ state, dispatch }: { state: GameState; dispatch: Dispatch
                   {v}
                 </span>
               ))}
+              {!!e.money && (
+                <span className="chip up" data-testid="event-prize">
+                  상금 +{e.money}만
+                </span>
+              )}
             </div>
             <SmallButton gold onClick={() => dispatch({ type: "closeEvent" })}>
               {state.month + 1}월로 ▶

@@ -173,9 +173,10 @@ test("연말 평가 엔딩은 대사를 누를 때마다 한 줄씩 넘기고, �
   vi.useFakeTimers();
   render(<Home />);
   fireEvent.click(screen.getByRole("button", { name: /새로 시작/ }));
+  // no rests and no shopping: nothing spent all year
   for (let m = 1; m <= 12; m++) {
     fireEvent.click(screen.getByRole("button", { name: /일정 짜기/ }));
-    for (let i = 0; i < 2; i++) fireEvent.click(screen.getByRole("button", { name: /휴식/ }));
+    for (let i = 0; i < 4; i++) fireEvent.click(screen.getByRole("button", { name: /코딩 집중/ }));
     fireEvent.click(screen.getByRole("button", { name: /시작 ▶/ }));
     fireEvent.click(screen.getByRole("button", { name: /남은 주 건너뛰기/ }));
     const choice = Object.values(EVENTS)
@@ -194,7 +195,8 @@ test("연말 평가 엔딩은 대사를 누를 때마다 한 줄씩 넘기고, �
 
   const line = () => screen.getByTestId("ending-line").textContent;
   const first = line();
-  expect(first).toContain("1,900만 원");
+  // salary 1900 + June hackathon 대상 prize 100
+  expect(first).toContain("2,000만 원");
   fireEvent.click(screen.getByTestId("ending-line"));
   expect(line()).not.toBe(first);
   for (let i = 0; i < 6 && !screen.getByTestId("ending-fade").classList.contains("fading"); i++)

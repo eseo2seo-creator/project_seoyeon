@@ -46,6 +46,8 @@ export interface WeekResult {
   tier: Tier;
   rate: number;
   delta: StatDelta;
+  /** money paid for the activity (negative), e.g. a rest */
+  money?: number;
 }
 
 export type Notice =
@@ -97,6 +99,8 @@ export interface EventState {
   /** EVENT_RANKS index, for a choice that leans on a work stat */
   rank?: number;
   delta?: StatDelta;
+  /** prize money won, in 만 원 */
+  money?: number;
 }
 
 export interface GameState {
@@ -259,7 +263,8 @@ export function judge(stats: Stats, bonus: Bonus, money = 0): Judgement {
   const total = dev + org + bonus.hackathon + bonus.exam;
   let ending: EndingKey;
   if (money >= RICH_MONEY) ending = "rich";
-  else if (stats.charm >= OWN_PATH_CHARM) ending = "ownPath";
+  // high charm and a work stat dropped to 0: they leave for their own path
+  else if (stats.charm >= OWN_PATH_CHARM && WORK_STATS.some((k) => stats[k] === 0)) ending = "ownPath";
   else if (total >= 85) ending = dev / 40 >= org / 30 ? "legend" : "leader";
   else ending = total >= 65 ? "success" : "stuck";
   return { dev, org, hackathon: bonus.hackathon, exam: bonus.exam, total, ending };
@@ -351,7 +356,10 @@ function runNext(state: GameState): GameState {
   const next = schedule(state.slots).find((entry) => entry.startWeek >= week);
   if (!next) return endMonth(state);
   const { stats, result } = applyActivity(state.stats, next.activity, next.startWeek);
-  return notify(withDelta({ ...state, stats, results: [...state.results, result] }, result.delta), {
+  // a rest costs money; short of it, it takes what is left
+  const paid = Math.min(ACTIVITIES[next.activity].price ?? 0, state.money);
+  if (paid) result.money = -paid;
+  return notify(withDelta({ ...state, stats, money: state.money - paid, results: [...state.results, result] }, result.delta), {
     type: "week",
   });
 }
@@ -498,6 +506,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       let outcome: string | undefined;
       let rank: number | undefined;
       let bonus = state.bonus;
+      let prize: number | undefined;
       if (choice.stat) {
         rank = statRank(state.stats, choice.stat);
         const { label, rate } = EVENT_RANKS[rank];
@@ -509,13 +518,21 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         const tier = tiers.find((t) => state.stats[stat] >= t.min)!;
         change = merge(cost, tier.effect);
         outcome = tier.label;
+        prize = tier.prize;
         if (state.event.id === "hackathon" || state.event.id === "exam")
           bonus = { ...bonus, [state.event.id]: tier.points };
       }
       const { stats, delta } = addStats(state.stats, change);
       return notify(
         withDelta(
-          { ...state, stats, bonus, phase: "eventResult", event: { ...state.event, choice: action.choice, outcome, rank, delta } },
+          {
+            ...state,
+            stats,
+            bonus,
+            money: state.money + (prize ?? 0),
+            phase: "eventResult",
+            event: { ...state.event, choice: action.choice, outcome, rank, delta, money: prize },
+          },
           delta
         ),
         { type: "eventResult" }

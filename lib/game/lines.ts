@@ -172,8 +172,9 @@ function noticeLine(state: GameState): DugongLine {
       const choice = EVENTS[e.id].choices[e.choice!];
       const outcome = e.outcome ? ` → *${e.outcome}*` : "";
       const why = choice.stat && e.rank !== undefined ? ` ${RANK_LINES[e.rank](STAT_INFO[choice.stat].name, state.name)}` : "";
+      const prize = e.money ? ` 상금 *${e.money}만 원*도 받았듀공!` : "";
       // the result panel lists the stat changes
-      return say(`${choice.icon} ${choice.label}${outcome}!${why}`);
+      return say(`${choice.icon} ${choice.label}${outcome}!${why}${prize}`);
     }
     case "week": {
       const r = state.results[state.results.length - 1];
