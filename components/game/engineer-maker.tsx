@@ -36,6 +36,7 @@ import {
   activityInfo,
   dugongLine,
   dugongMood,
+  eventMood,
   ENDINGS,
   endingLines,
   formatEffectIcons,
@@ -121,6 +122,8 @@ const FACE: Record<DugongMood, string> = {
   sad: "/art/dugong-face-sad.png",
   sick: "/art/dugong-face-sick.png",
 };
+
+const AWARD_ICON: Record<DugongMood, string> = { happy: "🏆", basic: "😅", sad: "💦", surprise: "😅", sick: "💦" };
 
 /** the floating dugong has a happy and a sad pose */
 const SCENE_DUGONG = { basic: "basic", happy: "happy", surprise: "sad", sad: "sad", sick: "sick" } as const;
@@ -716,7 +719,7 @@ function ActionPanel({ state, dispatch }: { state: GameState; dispatch: Dispatch
       return (
         <Panel title={`${c.icon} ${c.label}${e.outcome ? ` · ${e.outcome}` : ""}`}>
           <div className="result" data-testid="event-result">
-            {e.outcome && <div className="award">{e.rank === 3 ? "💦" : e.rank === 2 ? "😅" : "🏆"} {e.outcome}</div>}
+            {e.outcome && <div className="award">{AWARD_ICON[eventMood(state)]} {e.outcome}</div>}
             <div className="chips">
               {changes.map(([k, v]) => (
                 <span key={k} className={`chip ${isGood(k, v) ? "up" : "down"}`}>
