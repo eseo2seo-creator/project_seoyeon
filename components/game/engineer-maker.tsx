@@ -1,14 +1,19 @@
 "use client";
 
 import Image from "next/image";
-import { Fragment, useEffect, useReducer, type ReactNode } from "react";
+import { Fragment, useEffect, useReducer, useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
   ACTIVITIES,
   ACTIVITY_ORDER,
-  ITEMS,
+  BURNOUT_STRESS,
+  EVENTS,
   LAST_MONTH,
+  ITEMS,
+  ITEMS_PER_MONTH,
+  MONTH_EVENTS,
+  OUTFITS,
   STAT_INFO,
   STAT_ORDER,
   TIER_INFO,
@@ -18,14 +23,30 @@ import {
 } from "@/lib/game/data";
 import {
   createGame,
+  DEFAULT_NAME,
   gameReducer,
+  hasMoreWeeks,
   schedule,
   tierOf,
   weeksFilled,
   type GameAction,
   type GameState,
 } from "@/lib/game/engine";
-import { dugongLine, ENDINGS, formatEffect, MOOD_LINES, won, type Mood } from "@/lib/game/lines";
+import {
+  activityInfo,
+  dugongLine,
+  dugongMood,
+  ENDINGS,
+  endingLines,
+  formatEffectIcons,
+  MOOD_LINES,
+  outfitName,
+  wellbeing,
+  won,
+  YEAR_END_LINES,
+  type DugongMood,
+  type Mood,
+} from "@/lib/game/lines";
 
 import "./game.css";
 import { PRELOAD, Scene, type LookKey } from "./scene";
@@ -39,9 +60,14 @@ export function EngineerMaker() {
     for (const src of PRELOAD) new window.Image().src = src;
   }, []);
 
+  const quake = quakeDelay(state);
   return (
     <div className="em-page em">
-      <div className="game" data-screen={state.screen}>
+      <div
+        className={`game ${quake === null ? "" : "quake"}`}
+        style={quake === null ? undefined : { animationDelay: `${quake}ms` }}
+        data-screen={state.screen}
+      >
         <Banner />
         {state.screen === "title" && <TitleScreen state={state} dispatch={dispatch} />}
         {state.screen === "play" && <PlayScreen state={state} dispatch={dispatch} />}
@@ -49,6 +75,20 @@ export function EngineerMaker() {
       </div>
     </div>
   );
+}
+
+/** the screen shakes this long before a forced rest */
+const QUAKE_MS = 900;
+
+/**
+ * When the screen shakes for a forced rest: at the end of the week stress reached 100,
+ * or right away when the month opens on a forced rest. null: no shake.
+ */
+function quakeDelay(state: GameState): number | null {
+  if (state.screen !== "play" || state.phase !== "run") return null;
+  const r = state.results[state.results.length - 1];
+  if (r.activity === "sick") return state.results.length === 1 ? 0 : null;
+  return state.stats.st >= BURNOUT_STRESS && hasMoreWeeks(state) ? WEEK_MS * r.weeks - QUAKE_MS : null;
 }
 
 function Banner() {
@@ -74,13 +114,27 @@ function Rich({ text }: { text: string }) {
   );
 }
 
+const FACE: Record<DugongMood, string> = {
+  basic: "/art/dugong-face.png",
+  happy: "/art/dugong-face.png",
+  surprise: "/art/dugong-face-surprise.png",
+  sad: "/art/dugong-face-sad.png",
+  sick: "/art/dugong-face-sick.png",
+};
+
+/** the floating dugong has a happy and a sad pose */
+const SCENE_DUGONG = { basic: "basic", happy: "happy", surprise: "sad", sad: "sad", sick: "sick" } as const;
+
+/** one sentence per line */
+const bySentence = (text: string) => text.replace(/([.!?…][*"]?)\s+/g, "$1\n");
+
 function Dialogue({ state, className = "" }: { state: GameState; className?: string }) {
   const line = dugongLine(state);
   return (
     <div className={`fr cream dlg ${className}`}>
       <div className="por">
         <Image
-          src={line.warn ? "/art/dugong-face-surprise.png" : "/art/dugong-face.png"}
+          src={FACE[dugongMood(state)]}
           alt=""
           width={256}
           height={256}
@@ -90,7 +144,7 @@ function Dialogue({ state, className = "" }: { state: GameState; className?: str
       <div className="body">
         <span className="who">듀공</span>
         <p className="text" role="status" data-testid="dugong-line">
-          <Rich text={line.text} />
+          <Rich text={bySentence(line.text)} />
         </p>
         <span className="more" aria-hidden>
           ▼
@@ -103,20 +157,37 @@ function Dialogue({ state, className = "" }: { state: GameState; className?: str
 /* ───────── title ───────── */
 
 function TitleScreen({ state, dispatch }: { state: GameState; dispatch: Dispatch }) {
+  const [name, setName] = useState("");
   return (
     <>
-      <Scene look="happy" full />
-      <div className="fr cream title-card">
+      <Scene look="main" full />
+      <form
+        className="fr cream title-card"
+        onSubmit={(e) => {
+          e.preventDefault();
+          dispatch({ type: "start", name });
+        }}
+      >
         <div className="logo-en">ENGINEER MAKER</div>
         <div className="logo-ko">엔지니어 메이커</div>
         <div className="logo-sub">
           신입 SW 연구원의 1년을 키워 진급에 도전하세요
           <br />약 20분 · 언제 멈춰도 괜찮아요
         </div>
-        <Button variant="game" size="game" className="tile t-nv" onClick={() => dispatch({ type: "start" })}>
+        <label className="name-field">
+          <span>연구원 이름</span>
+          <input
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={DEFAULT_NAME}
+            maxLength={10}
+            autoComplete="off"
+          />
+        </label>
+        <Button type="submit" variant="game" size="game" className="tile t-nv">
           <span className="ic">🌙</span>새로 시작
         </Button>
-      </div>
+      </form>
       <Dialogue state={state} className="title-dlg" />
     </>
   );
@@ -124,39 +195,102 @@ function TitleScreen({ state, dispatch }: { state: GameState; dispatch: Dispatch
 
 /* ───────── play ───────── */
 
+/** one week of a running month plays this long, then moves on by itself */
+const WEEK_MS = 5000;
+
+/** the fade to black before a month event */
+const CURTAIN_MS = 1000;
+
+/** the thought beside the menu follows how the researcher looks */
+const MENU_MOOD = { fine: "happy", tired: "tired", sick: "exhausted" } as const;
+
+const STORE_LOOK = { menu: "main", shop: "shop", mart: "mart", closet: "fashion" } as const;
+
 function PlayScreen({ state, dispatch }: { state: GameState; dispatch: Dispatch }) {
   const tier = tierOf(state.stats.hp);
   const current = state.phase === "run" ? state.results[state.results.length - 1] : undefined;
   const line = dugongLine(state);
   const wiggleKey = line.warn || state.notice.type === "payday" ? state.noticeSeq : 0;
+  // weeks advance on their own; a new result (or skipping) restarts the timer.
+  // An event result also moves on to the next month after one beat.
+  const autoMs = current ? WEEK_MS * current.weeks : state.phase === "eventResult" ? WEEK_MS : 0;
+  const autoAction = state.phase === "eventResult" ? "closeEvent" : "nextWeek";
 
-  let look: LookKey | "bug" = tier === "normal" ? "idle" : tier;
+  useEffect(() => {
+    if (!autoMs) return;
+    const t = setTimeout(() => dispatch({ type: autoAction }), autoMs);
+    return () => clearTimeout(t);
+  }, [autoMs, autoAction, state.deltaSeq, dispatch]);
+
+  // a month event takes the whole screen: its art, the dugong and the choices, after a fade from black
+  if (state.event)
+    return (
+      <>
+        <Scene look={state.event.id} tag={`✨ ${EVENTS[state.event.id].title}`} full />
+        <Dialogue state={state} />
+        <ActionPanel state={state} dispatch={dispatch} />
+        <div className="curtain open" data-testid="curtain" aria-hidden />
+      </>
+    );
+
+  // December closes on a black screen with one last thought before the evaluation
+  if (state.phase === "monthEnd") return <YearEnd state={state} dispatch={dispatch} />;
+
+  // the last week before an event or the year's end fades to black as it ends
+  const curtainNext =
+    !!current && !hasMoreWeeks(state) && (!!MONTH_EVENTS[state.month] || state.month === LAST_MONTH);
+
+  // planning, the month's end and the menu all stand in the main scene
+  let look: LookKey | "bug" = "main";
   let mood: Mood = tier;
   let fatigue = "";
   let tag: string | undefined;
-  if (state.phase === "menu" || state.phase === "shop") {
-    look = "happy";
-    mood = "happy";
+  if (state.phase === "menu" || state.phase === "shop" || state.phase === "mart" || state.phase === "closet") {
+    look = STORE_LOOK[state.phase];
+    mood = MENU_MOOD[wellbeing(state)];
   } else if (current) {
-    const a = ACTIVITIES[current.activity];
+    const a = activityInfo(current.activity);
     look = current.activity;
     tag = `${a.icon} ${a.name}`;
     if (current.activity === "rest") mood = "happy";
+    else if (current.activity === "sick") mood = "exhausted";
     else fatigue = tier === "exhausted" ? "sweat gloom" : tier === "tired" ? "sweat" : "";
   }
 
   return (
     <>
-      <Scene look={look} fatigue={fatigue} tag={tag} wiggleKey={wiggleKey} cutKey={state.deltaSeq} />
+      <Scene
+        look={look}
+        fatigue={fatigue}
+        tag={tag}
+        wiggleKey={wiggleKey}
+        cutKey={state.deltaSeq}
+        outfit={state.fitting ?? state.outfit}
+        twinkle={!!current && current.activity !== "sick"}
+        glitter={current?.activity === "rest"}
+        condition={wellbeing(state)}
+        aside={state.phase === "plan"}
+        dugongMood={SCENE_DUGONG[dugongMood(state)]}
+      />
       <Profile state={state} />
       <StatPanel state={state} />
       <div className="fr cream quote">
         <span className="flw">❀</span>
         <span data-testid="mood-line">{MOOD_LINES[mood]}</span>
       </div>
-      <Dialogue state={state} />
+      {/* the dugong steps out while the month plays, but stays for a forced rest */}
+      {(!current || current.activity === "sick") && <Dialogue state={state} />}
       <ActionPanel state={state} dispatch={dispatch} />
+      {state.phase === "plan" && <Calendar state={state} />}
       <WeekStrip state={state} />
+      {curtainNext && (
+        <div
+          key={state.deltaSeq}
+          className="curtain close"
+          style={{ animationDelay: `${autoMs - CURTAIN_MS}ms` }}
+          aria-hidden
+        />
+      )}
     </>
   );
 }
@@ -164,16 +298,18 @@ function PlayScreen({ state, dispatch }: { state: GameState; dispatch: Dispatch 
 function weekLabel(state: GameState): string {
   if (state.phase === "monthEnd") return "월말";
   const current = state.phase === "run" ? state.results[state.results.length - 1] : undefined;
+  if (state.phase === "event" || state.phase === "eventResult") return "이벤트";
   if (!current) return "월급날";
   const w = current.startWeek + 1;
-  return ACTIVITIES[current.activity].weeks === 2 ? `${w}–${w + 1}주` : `${w}주`;
+  return current.weeks === 2 ? `${w}–${w + 1}주` : `${w}주`;
 }
 
 function Profile({ state }: { state: GameState }) {
   return (
     <div className="fr cream profile">
       <div className="nm">
-        <i>✧</i>신입 연구원
+        <i>✧</i>
+        <span data-testid="researcher-name">{state.name}</span>
       </div>
       <div className="tag">버그와 친해지는 중인, 입사 1년차 SW 연구원.</div>
       <div className="row">
@@ -212,7 +348,10 @@ function StatPanel({ state }: { state: GameState }) {
             </span>
             <span className="val">{state.stats[k]}</span>
             {d ? (
-              <span key={state.deltaSeq} className={`delta ${isGood(k, d) ? "up" : "down"}`}>
+              <span
+                key={state.deltaSeq}
+                className={`delta ${isGood(k, d) ? "up" : "down"} ${state.phase === "run" ? "long" : ""}`}
+              >
                 {d > 0 ? "+" : ""}
                 {d}
               </span>
@@ -358,11 +497,38 @@ function ActionPanel({ state, dispatch }: { state: GameState; dispatch: Dispatch
         </Panel>
       );
 
-    case "shop":
+    case "shop": {
+      const itemsLeft = ITEMS_PER_MONTH - state.bought.items;
       return (
         <Panel
           title={`월급날 쇼핑 · 보유금 ${won(state.money)}`}
           tools={<SmallButton onClick={() => dispatch({ type: "closeShop" })}>쇼핑 마치기</SmallButton>}
+          columns="1fr 1fr"
+        >
+          <Tile
+            tone="t-nv"
+            icon="🖥️"
+            label="엘지마트"
+            small={itemsLeft ? `소모품 · 이번 달 ${itemsLeft}개 더 살 수 있어요` : "이번 달 소모품은 다 샀어요"}
+            onClick={() => dispatch({ type: "openMart" })}
+          />
+          <Tile
+            tone="t-lv"
+            icon="👗"
+            label="엘지패션"
+            small={state.bought.outfit ? "이번 달 옷은 이미 샀어요" : "옷 · 한 달에 한 벌"}
+            onClick={() => dispatch({ type: "openCloset" })}
+          />
+        </Panel>
+      );
+    }
+
+    case "mart": {
+      const full = state.bought.items >= ITEMS_PER_MONTH;
+      return (
+        <Panel
+          title={`엘지마트 · 이번 달 ${state.bought.items}/${ITEMS_PER_MONTH}개`}
+          tools={<SmallButton onClick={() => dispatch({ type: "closeMart" })}>돌아가기</SmallButton>}
           columns="repeat(3, 1fr)"
           rows="1fr 1fr"
         >
@@ -372,13 +538,71 @@ function ActionPanel({ state, dispatch }: { state: GameState; dispatch: Dispatch
               row
               icon={it.icon}
               label={`${it.name}${state.owned[it.id] ? ` ×${state.owned[it.id]}` : ""}`}
-              small={`${won(it.price)} · ${formatEffect(it.effect)}`}
-              disabled={state.money < it.price}
+              small={`${won(it.price)} · ${formatEffectIcons(it.effect)}`}
+              disabled={full || state.money < it.price}
               onClick={() => dispatch({ type: "buy", item: it.id })}
             />
           ))}
         </Panel>
       );
+    }
+
+    case "closet": {
+      const fitting = OUTFITS.find((o) => o.id === state.fitting);
+      return (
+        <Panel
+          title="엘지패션"
+          tools={
+            <>
+              {fitting && (
+                <SmallButton
+                  gold
+                  disabled={state.bought.outfit || state.money < fitting.price}
+                  onClick={() => dispatch({ type: "buyOutfit" })}
+                >
+                  구매하기 · {won(fitting.price)}
+                </SmallButton>
+              )}
+              <SmallButton onClick={() => dispatch({ type: "closeCloset" })}>돌아가기</SmallButton>
+            </>
+          }
+          columns="repeat(6, 1fr)"
+        >
+          {[null, ...OUTFITS].map((o) => {
+            const id = o?.id ?? null;
+            const owned = !o || state.closet.includes(o.id);
+            return (
+              <Button
+                key={id ?? "basic"}
+                variant="game"
+                size="game"
+                className={`tile cloth ${(state.fitting ?? state.outfit) === id ? "worn" : ""}`}
+                aria-pressed={(state.fitting ?? state.outfit) === id}
+                onClick={() => dispatch({ type: "pickOutfit", outfit: id })}
+              >
+                {id ? (
+                  <Image src={`/art/cloth-${id.slice(-1)}.png`} alt="" width={240} height={240} unoptimized />
+                ) : (
+                  <span className="ic">👚</span>
+                )}
+                <span className="txt">
+                  {outfitName(id)}
+                  <small>
+                    {state.fitting === id
+                      ? "입어 보는 중"
+                      : state.outfit === id
+                        ? "입는 중"
+                        : owned
+                          ? "갈아입기"
+                          : `${won(o.price)} ${formatEffectIcons(o.effect)}`}
+                  </small>
+                </span>
+              </Button>
+            );
+          })}
+        </Panel>
+      );
+    }
 
     case "plan":
       return (
@@ -404,7 +628,7 @@ function ActionPanel({ state, dispatch }: { state: GameState; dispatch: Dispatch
                 tone={TONE[k]}
                 icon={a.icon}
                 label={a.name}
-                small={`${a.weeks}주 · ${formatEffect(a.gain) || formatEffect(a.cost)}`}
+                small={`${a.weeks}주 · ${formatEffectIcons({ ...a.gain, ...a.cost })}`}
                 disabled={left === 0 || a.weeks > left}
                 onClick={() => dispatch({ type: "addActivity", activity: k })}
               />
@@ -415,8 +639,9 @@ function ActionPanel({ state, dispatch }: { state: GameState; dispatch: Dispatch
 
     case "run": {
       const r = state.results[state.results.length - 1];
-      const a = ACTIVITIES[r.activity];
-      const last = state.results.length === state.slots.length;
+      const a = activityInfo(r.activity);
+      const gains = r.activity === "sick" ? {} : ACTIVITIES[r.activity].gain;
+      const last = !hasMoreWeeks(state);
       const changes = (Object.entries(r.delta) as [StatKey, number][]).filter(([, v]) => v !== 0);
       return (
         <Panel
@@ -425,8 +650,68 @@ function ActionPanel({ state, dispatch }: { state: GameState; dispatch: Dispatch
         >
           <div className="result" data-testid="week-result">
             <div className="note">
-              {a.weeks}주 동안 {a.verb}
+              {r.weeks}주 동안 {a.verb}
             </div>
+            <div className="chips">
+              {changes.map(([k, v]) => (
+                <span key={`${state.deltaSeq}-${k}`} className={`chip ${isGood(k, v) ? "up" : "down"}`}>
+                  {STAT_INFO[k].name} {v > 0 ? "+" : ""}
+                  {v}
+                </span>
+              ))}
+            </div>
+            {r.rate < 1 && Object.keys(gains).length > 0 && (
+              <div className="note" data-testid="efficiency">
+                {TIER_INFO[r.tier].label} 상태라 업무 효율 {r.rate * 100}%로 일했어요
+              </div>
+            )}
+            {/* restarts per result; runs as long as the auto-advance timer */}
+            <div className="tick" key={state.deltaSeq} aria-hidden>
+              <i style={{ animationDuration: `${WEEK_MS * r.weeks}ms` }} />
+            </div>
+          </div>
+        </Panel>
+      );
+    }
+
+    case "event": {
+      const ev = EVENTS[state.event!.id];
+      return (
+        <Panel
+          title={ev.title}
+          columns={ev.choices.length === 4 ? "1fr 1fr" : "repeat(3, 1fr)"}
+          rows={ev.choices.length === 4 ? "1fr 1fr" : "1fr"}
+        >
+          {ev.choices.map((c, i) => (
+            <Tile
+              key={c.label}
+              tone={i % 2 ? "t-lv" : "t-nv"}
+              row
+              icon={c.icon}
+              label={c.label}
+              // effects stay hidden until picked; only the stat the move leans on shows
+              small={
+                c.contest
+                  ? `${STAT_INFO[c.contest.stat].name}(으)로 승부`
+                  : c.stat
+                    ? `${STAT_INFO[c.stat].icon} ${STAT_INFO[c.stat].name}`
+                    : undefined
+              }
+              onClick={() => dispatch({ type: "pickEvent", choice: i })}
+            />
+          ))}
+        </Panel>
+      );
+    }
+
+    case "eventResult": {
+      const e = state.event!;
+      const c = EVENTS[e.id].choices[e.choice!];
+      const changes = (Object.entries(e.delta ?? {}) as [StatKey, number][]).filter(([, v]) => v !== 0);
+      return (
+        <Panel title={`${c.icon} ${c.label}${e.outcome ? ` · ${e.outcome}` : ""}`}>
+          <div className="result" data-testid="event-result">
+            {e.outcome && <div className="award">{e.rank === 3 ? "💦" : e.rank === 2 ? "😅" : "🏆"} {e.outcome}</div>}
             <div className="chips">
               {changes.map(([k, v]) => (
                 <span key={k} className={`chip ${isGood(k, v) ? "up" : "down"}`}>
@@ -435,57 +720,108 @@ function ActionPanel({ state, dispatch }: { state: GameState; dispatch: Dispatch
                 </span>
               ))}
             </div>
-            {r.rate < 1 && Object.keys(a.gain).length > 0 && (
-              <div className="note" data-testid="efficiency">
-                {TIER_INFO[r.tier].label} 상태라 업무 효율 {r.rate * 100}%로 일했어요
-              </div>
-            )}
-            <BigButton onClick={() => dispatch({ type: "nextWeek" })}>{last ? "이번 달 마무리 ▶" : "다음 주 ▶"}</BigButton>
+            <SmallButton gold onClick={() => dispatch({ type: "closeEvent" })}>
+              {state.month + 1}월로 ▶
+            </SmallButton>
+            <div className="tick" key={state.deltaSeq} aria-hidden>
+              <i style={{ animationDuration: `${WEEK_MS}ms` }} />
+            </div>
           </div>
         </Panel>
       );
     }
 
-    case "monthEnd": {
-      const final = state.month === LAST_MONTH;
-      return (
-        <Panel title={final ? "1년이 끝났어요" : `${state.month}월 마무리`}>
-          <div className="result">
-            <div className="note">
-              {final ? "이제 진급 평가만 남았어요." : `다음 달 월급날에 ${won(150)}이 더 들어와요.`}
-            </div>
-            <BigButton onClick={() => dispatch({ type: final ? "evaluate" : "nextMonth" })}>
-              {final ? "진급 평가 받기 ▶" : `${state.month + 1}월로 ▶`}
-            </BigButton>
-          </div>
-        </Panel>
-      );
-    }
   }
 }
 
-function WeekStrip({ state }: { state: GameState }) {
-  const cells: (ActivityKey | "cont" | undefined)[] = [];
-  for (const k of state.slots) {
-    cells.push(k);
-    if (ACTIVITIES[k].weeks === 2) cells.push("cont");
-  }
+/** Black screen, one dialogue box in the middle; 다음 goes on to the evaluation. */
+function YearEnd({ state, dispatch }: { state: GameState; dispatch: Dispatch }) {
+  return (
+    <>
+      <div className="year-end" aria-hidden />
+      <div className="fr cream dlg year-dlg" data-testid="year-end">
+        <div className="body">
+          <span className="who">{state.name}</span>
+          <p className="text">{YEAR_END_LINES.join("\n")}</p>
+          <div className="year-next">
+            <BigButton onClick={() => dispatch({ type: "evaluate" })}>다음 ▶</BigButton>
+          </div>
+        </div>
+      </div>
+      <div className="curtain open" aria-hidden />
+    </>
+  );
+}
+
+const DOW = ["일", "월", "화", "수", "목", "금", "토"];
+
+/** Month calendar while planning: four weeks of seven days, workdays stamped with the activity. */
+function Calendar({ state }: { state: GameState }) {
   const plan = schedule(state.slots);
-  const current = state.phase === "run" ? plan[state.results.length - 1] : undefined;
-  const done = state.phase === "monthEnd" ? WEEKS_PER_MONTH : (current?.startWeek ?? 0);
+  const filled = weeksFilled(state.slots);
+  const at = (week: number) =>
+    plan.find((p) => week >= p.startWeek && week < p.startWeek + ACTIVITIES[p.activity].weeks);
+
+  return (
+    <div className="fr cream cal" data-testid="calendar-grid">
+      <div className="cal-hd">
+        <b>{state.month}월</b> 일정표
+      </div>
+      <div className="cal-grid">
+        {DOW.map((d, i) => (
+          <span key={d} className={`dow ${i === 0 ? "sun" : i === 6 ? "sat" : ""}`}>
+            {d}
+          </span>
+        ))}
+        {Array.from({ length: WEEKS_PER_MONTH * 7 }, (_, day) => {
+          const week = Math.floor(day / 7);
+          const dow = day % 7;
+          const entry = at(week);
+          // weekends are off, except during a rest
+          const stamp = entry && (entry.activity === "rest" || (dow > 0 && dow < 6)) ? ACTIVITIES[entry.activity].icon : "";
+          const cls = [
+            "day",
+            dow === 0 ? "sun" : dow === 6 ? "sat" : "",
+            stamp ? "set" : "",
+            week === filled ? "next" : "",
+          ].join(" ");
+          return (
+            <span key={day} className={cls} data-week={week + 1}>
+              <i>{day + 1}</i>
+              {stamp}
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+function WeekStrip({ state }: { state: GameState }) {
+  const plan = schedule(state.slots);
+  // results belong to this month only while it plays (and in December's wrap-up)
+  const results = ["run", "event", "eventResult", "monthEnd"].includes(state.phase) ? state.results : [];
+  const played = results.length ? results[results.length - 1].startWeek + results[results.length - 1].weeks : 0;
+  const covers = (start: number, weeks: number, i: number) => i >= start && i < start + weeks;
 
   return (
     <div className="fr navy nodia strip" data-testid="week-strip">
       {Array.from({ length: WEEKS_PER_MONTH }, (_, i) => {
-        const c = cells[i];
-        const running =
-          current && i >= current.startWeek && i < current.startWeek + ACTIVITIES[current.activity].weeks;
-        const status = i < done ? "done" : running ? "now" : c ? "set" : "";
-        const label = !c
-          ? `${i + 1}주 · 비어 있음`
-          : c === "cont"
-            ? `${i + 1}주 · ☕ 휴식`
-            : `${i + 1}주 · ${ACTIVITIES[c].icon} ${ACTIVITIES[c].name}`;
+        const r = results.find((x) => covers(x.startWeek, x.weeks, i));
+        const p = plan.find((x) => covers(x.startWeek, ACTIVITIES[x.activity].weeks, i));
+        let status = "";
+        let label = `${i + 1}주 · 비어 있음`;
+        if (r) {
+          const a = activityInfo(r.activity);
+          status = state.phase === "run" && r === results[results.length - 1] ? "now" : "done";
+          label = `${i + 1}주 · ${a.icon} ${a.name}`;
+        } else if (p) {
+          const a = ACTIVITIES[p.activity];
+          // planned weeks swallowed by a forced rest
+          const cancelled = p.startWeek < played;
+          status = cancelled ? "cancel" : "set";
+          label = `${i + 1}주 · ${a.icon} ${a.name}${cancelled ? " (취소)" : ""}`;
+        }
         return (
           <Fragment key={i}>
             {i > 0 && <span className="star">✦</span>}
@@ -502,35 +838,45 @@ function WeekStrip({ state }: { state: GameState }) {
 
 /* ───────── ending ───────── */
 
-const ENDING_LOOK = { success: "happy", stuck: "tired", burnout: "exhausted" } as const;
+/** the screen fades to black this long before the title comes back */
+const FADE_MS = 1600;
 
+/** The ending art with the year told line by line; each click moves on, the last one fades out. */
 function EndingScreen({ state, dispatch }: { state: GameState; dispatch: Dispatch }) {
-  const j = state.ending!;
-  const e = ENDINGS[j.ending];
+  const e = ENDINGS[state.ending!.ending];
+  const lines = endingLines(state);
+  const [n, setN] = useState(0);
+  const fading = n >= lines.length;
+
+  useEffect(() => {
+    if (!fading) return;
+    const t = setTimeout(() => dispatch({ type: "restart" }), FADE_MS);
+    return () => clearTimeout(t);
+  }, [fading, dispatch]);
+
   return (
     <>
-      <Scene look={ENDING_LOOK[j.ending]} full ending />
-      <div className="fr cream cert" data-testid="ending">
-        <div className={`seal ${e.promoted ? "ok" : "ng"}`}>{e.promoted ? "진급" : "보류"}</div>
-        <div className="kick">1년 후 · 진급 평가 결과</div>
-        <h2 className="nm">{e.name}</h2>
-        <div className="score">
-          <span>개발 역량 (기술력 + 문제해결력)</span>
-          <span>{j.dev} / 40</span>
-          <span>조직 역량 (소통력 + 협업력)</span>
-          <span>{j.org} / 30</span>
-          <span className="tot">진급 점수</span>
-          <span className="tot">{j.total}점</span>
-        </div>
-        <div className="story">{e.story}</div>
-        <div className="dsay">
-          <Image src="/art/dugong.png" alt="" width={495} height={460} unoptimized />
-          <span>{e.dugong}</span>
-        </div>
-        <div className="foot">
-          <BigButton onClick={() => dispatch({ type: "restart" })}>처음부터 다시</BigButton>
-        </div>
+      <Scene look={state.ending!.ending} full />
+      <div className="curtain open" data-testid="curtain" aria-hidden />
+      <div className="fr cream end-plate" data-testid="ending">
+        {e.name}
+        <span className={`seal ${e.promoted ? "ok" : "ng"}`}>{e.seal}</span>
       </div>
+      <button type="button" className="fr cream dlg end-dlg" onClick={() => setN((v) => v + 1)}>
+        <span className="body">
+          <span className="who">{state.name}</span>
+          <span className="text" data-testid="ending-line">
+            <Rich text={lines[Math.min(n, lines.length - 1)]} />
+          </span>
+          <span className="count">
+            {Math.min(n + 1, lines.length)} / {lines.length}
+          </span>
+          <span className="more" aria-hidden>
+            ▼
+          </span>
+        </span>
+      </button>
+      <div className={`end-fade ${fading ? "fading" : ""}`} data-testid="ending-fade" aria-hidden />
     </>
   );
 }

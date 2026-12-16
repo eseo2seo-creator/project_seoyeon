@@ -1,16 +1,31 @@
 import {
   ACTIVITIES,
+  BURNOUT_STRESS,
+  EVENT_RANKS,
+  EVENTS,
+  FORCED_REST_PER_WEEK,
+  FORCED_REST_WEEKS,
+  GROWING,
+  growthRate,
   ITEMS,
+  ITEMS_PER_MONTH,
   LAST_MONTH,
   LIVING_COST,
+  MONTH_EVENTS,
+  OUTFITS,
+  OWN_PATH_CHARM,
+  RICH_MONEY,
   SALARY,
   START_MONEY,
   START_STATS,
   TIER_INFO,
   WEEKS_PER_MONTH,
+  WORK_STATS,
   type ActivityKey,
   type EndingKey,
+  type EventId,
   type ItemId,
+  type OutfitId,
   type StatDelta,
   type StatKey,
   type Stats,
@@ -18,10 +33,13 @@ import {
 } from "./data";
 
 export type Screen = "title" | "play" | "ending";
-export type Phase = "menu" | "shop" | "plan" | "run" | "monthEnd";
+/** shop: picking 엘지마트(mart) or 엘지패션(closet) */
+export type Phase = "menu" | "shop" | "mart" | "closet" | "plan" | "run" | "event" | "eventResult" | "monthEnd";
 
 export interface WeekResult {
-  activity: ActivityKey;
+  /** "sick": forced rest after stress hit 100, replacing planned weeks */
+  activity: ActivityKey | "sick";
+  weeks: number;
   /** 0-based week index the activity starts on */
   startWeek: number;
   /** tier at the start of the activity */
@@ -35,8 +53,13 @@ export type Notice =
   | { type: "payday" }
   | { type: "menu" }
   | { type: "shopClosed" }
-  | { type: "insufficientFunds"; item: ItemId }
+  | { type: "insufficientFunds"; item: ItemId | OutfitId }
+  | { type: "itemLimit" }
+  | { type: "outfitLimit" }
   | { type: "bought"; item: ItemId }
+  | { type: "outfitTried"; outfit: OutfitId }
+  | { type: "outfitBought"; outfit: OutfitId }
+  | { type: "outfitWorn"; outfit: OutfitId | null }
   | { type: "planOpened" }
   | { type: "added"; activity: ActivityKey; weeksLeft: number }
   | { type: "monthFull" }
@@ -44,22 +67,55 @@ export type Notice =
   | { type: "removed"; weeksLeft: number }
   | { type: "notFilled"; weeksLeft: number }
   | { type: "week" }
+  | { type: "forcedRest" }
+  | { type: "event" }
+  | { type: "eventResult" }
   | { type: "monthEnd" }
   | { type: "ending" };
+
+/** promotion bonus points from the contests (설계서 10.1) */
+export interface Bonus {
+  hackathon: number;
+  exam: number;
+}
 
 export interface Judgement {
   dev: number;
   org: number;
+  hackathon: number;
+  exam: number;
   total: number;
   ending: EndingKey;
 }
 
+export interface EventState {
+  id: EventId;
+  /** set once a choice is picked */
+  choice?: number;
+  /** result label, e.g. 대상 or 대성공 */
+  outcome?: string;
+  /** EVENT_RANKS index, for a choice that leans on a work stat */
+  rank?: number;
+  delta?: StatDelta;
+}
+
 export interface GameState {
   screen: Screen;
+  /** researcher's name, entered on the title screen */
+  name: string;
+  bonus: Bonus;
   month: number;
   money: number;
   stats: Stats;
   owned: Partial<Record<ItemId, number>>;
+  /** this month's purchases: 엘지마트 items and whether an outfit was bought */
+  bought: { items: number; outfit: boolean };
+  /** outfit being worn; null is the basic outfit */
+  outfit: OutfitId | null;
+  /** an unbought outfit being tried on in 엘지패션 */
+  fitting: OutfitId | null;
+  /** outfits bought so far, in order */
+  closet: OutfitId[];
   slots: ActivityKey[];
   shopOpen: boolean;
   phase: Phase;
@@ -72,31 +128,48 @@ export interface GameState {
   deltaSeq: number;
   notice: Notice;
   noticeSeq: number;
+  /** the month event being shown, until the next payday */
+  event: EventState | null;
   ending: Judgement | null;
 }
 
 export type GameAction =
-  | { type: "start" }
+  | { type: "start"; name?: string }
   | { type: "openShop" }
   | { type: "closeShop" }
+  | { type: "openMart" }
+  | { type: "closeMart" }
   | { type: "buy"; item: ItemId }
+  | { type: "openCloset" }
+  | { type: "closeCloset" }
+  | { type: "pickOutfit"; outfit: OutfitId | null }
+  | { type: "buyOutfit" }
   | { type: "openPlan" }
   | { type: "addActivity"; activity: ActivityKey }
   | { type: "removeLast" }
   | { type: "run" }
   | { type: "nextWeek" }
   | { type: "skipRest" }
-  | { type: "nextMonth" }
+  | { type: "pickEvent"; choice: number }
+  | { type: "closeEvent" }
   | { type: "evaluate" }
   | { type: "restart" };
+
+export const DEFAULT_NAME = "신입 연구원";
 
 export function createGame(): GameState {
   return {
     screen: "title",
+    name: DEFAULT_NAME,
+    bonus: { hackathon: 0, exam: 0 },
     month: 1,
     money: START_MONEY,
     stats: { ...START_STATS },
     owned: {},
+    bought: { items: 0, outfit: false },
+    outfit: null,
+    fitting: null,
+    closet: [],
     slots: [],
     shopOpen: true,
     phase: "menu",
@@ -106,6 +179,7 @@ export function createGame(): GameState {
     deltaSeq: 0,
     notice: { type: "title" },
     noticeSeq: 0,
+    event: null,
     ending: null,
   };
 }
@@ -142,19 +216,25 @@ function addStats(stats: Stats, change: StatDelta): { stats: Stats; delta: StatD
   return { stats: next, delta };
 }
 
+/** Positive gains of growing stats shrink as the stat rises (rate × growth). */
+function grown(stats: Stats, change: StatDelta, rate = 1): StatDelta {
+  const out: StatDelta = {};
+  for (const [key, value] of Object.entries(change) as [StatKey, number][]) {
+    out[key] = value > 0 && GROWING.includes(key) ? Math.round(value * rate * growthRate(stats[key])) : value;
+  }
+  return out;
+}
+
 /** 4.1: rate from hp at the start, scales positive work-stat gains only. */
 function applyActivity(stats: Stats, activity: ActivityKey, startWeek: number) {
   const a = ACTIVITIES[activity];
   const tier = tierOf(stats.hp);
   const rate = TIER_INFO[tier].rate;
-  const scaled: StatDelta = {};
-  for (const [key, value] of Object.entries(a.gain) as [StatKey, number][]) {
-    scaled[key] = value > 0 ? Math.round(value * rate) : value;
-  }
-  const gained = addStats(stats, scaled);
+  const gained = addStats(stats, grown(stats, a.gain, rate));
   const paid = addStats(gained.stats, a.cost);
   const result: WeekResult = {
     activity,
+    weeks: a.weeks,
     startWeek,
     tier,
     rate,
@@ -173,13 +253,33 @@ function sumDeltas(results: WeekResult[]): StatDelta {
   return total;
 }
 
-export function judge(stats: Stats): Judgement {
+export function judge(stats: Stats, bonus: Bonus, money = 0): Judgement {
   const dev = Math.round(((stats.tech + stats.prob) / 200) * 40);
   const org = Math.round(((stats.comm + stats.collab) / 200) * 30);
-  const total = dev + org;
-  const ending: EndingKey =
-    stats.hp <= 20 || stats.st >= 90 ? "burnout" : total >= 65 ? "success" : "stuck";
-  return { dev, org, total, ending };
+  const total = dev + org + bonus.hackathon + bonus.exam;
+  let ending: EndingKey;
+  if (money >= RICH_MONEY) ending = "rich";
+  else if (stats.charm >= OWN_PATH_CHARM) ending = "ownPath";
+  else if (total >= 85) ending = dev / 40 >= org / 30 ? "legend" : "leader";
+  else ending = total >= 65 ? "success" : "stuck";
+  return { dev, org, hackathon: bonus.hackathon, exam: bonus.exam, total, ending };
+}
+
+/** 0 best … 3 worst among the work stats; ties go to the better rank, best first. */
+export function statRank(stats: Stats, stat: StatKey): number {
+  const values = WORK_STATS.map((k) => stats[k]);
+  const v = stats[stat];
+  if (v >= Math.max(...values)) return 0;
+  if (v <= Math.min(...values)) return 3;
+  return values.filter((x) => x > v).length === 1 ? 1 : 2;
+}
+
+/** Rewards (gains of growing stats) times `rate`; hp, stress and losses stay as they are. */
+function rewardsScaled(change: StatDelta, rate: number): StatDelta {
+  const out: StatDelta = {};
+  for (const [key, value] of Object.entries(change) as [StatKey, number][])
+    out[key] = value > 0 && GROWING.includes(key) ? Math.round(value * rate) : value;
+  return out;
 }
 
 function notify(state: GameState, notice: Notice): GameState {
@@ -200,22 +300,67 @@ function payday(state: GameState): GameState {
       payday: { before, after },
       phase: "menu",
       slots: [],
-      results: [],
       shopOpen: true,
+      bought: { items: 0, outfit: false },
       lastDelta: {},
+      event: null,
     },
     { type: "payday" }
   );
 }
 
+/** 0-based week the next result starts on */
+function nextWeekIndex(results: WeekResult[]): number {
+  const last = results[results.length - 1];
+  return last ? last.startWeek + last.weeks : 0;
+}
+
+function scale(delta: StatDelta, times: number): StatDelta {
+  const out: StatDelta = {};
+  for (const [key, value] of Object.entries(delta) as [StatKey, number][]) out[key] = value * times;
+  return out;
+}
+
+function merge(a: StatDelta, b: StatDelta): StatDelta {
+  const out: StatDelta = { ...a };
+  for (const [key, value] of Object.entries(b) as [StatKey, number][]) out[key] = (out[key] ?? 0) + value;
+  return out;
+}
+
+/** Last month waits for the evaluation; event months show their event; others go to payday. */
+function endMonth(state: GameState): GameState {
+  if (state.month >= LAST_MONTH) return notify({ ...state, phase: "monthEnd" }, { type: "monthEnd" });
+  const id = MONTH_EVENTS[state.month];
+  if (id) return notify({ ...state, phase: "event", event: { id } }, { type: "event" });
+  return payday({ ...state, month: state.month + 1 });
+}
+
 function runNext(state: GameState): GameState {
-  const plan = schedule(state.slots);
-  const next = plan[state.results.length];
-  if (!next) return notify({ ...state, phase: "monthEnd" }, { type: "monthEnd" });
+  const week = nextWeekIndex(state.results);
+  // 설계서 2.4: at stress 100 the next planned weeks (up to 2) become forced rest
+  if (week < WEEKS_PER_MONTH && state.stats.st >= BURNOUT_STRESS) {
+    const weeks = Math.min(FORCED_REST_WEEKS, WEEKS_PER_MONTH - week);
+    const tier = tierOf(state.stats.hp);
+    const { stats, delta } = addStats(state.stats, scale(FORCED_REST_PER_WEEK, weeks));
+    const result: WeekResult = { activity: "sick", weeks, startWeek: week, tier, rate: 1, delta };
+    return notify(withDelta({ ...state, stats, results: [...state.results, result] }, delta), {
+      type: "forcedRest",
+    });
+  }
+  // planned activities overlapping a forced rest are skipped
+  const next = schedule(state.slots).find((entry) => entry.startWeek >= week);
+  if (!next) return endMonth(state);
   const { stats, result } = applyActivity(state.stats, next.activity, next.startWeek);
   return notify(withDelta({ ...state, stats, results: [...state.results, result] }, result.delta), {
     type: "week",
   });
+}
+
+/** Whether the running month has another week (planned or forced) to play. */
+export function hasMoreWeeks(state: GameState): boolean {
+  const week = nextWeekIndex(state.results);
+  if (week >= WEEKS_PER_MONTH) return false;
+  return state.stats.st >= BURNOUT_STRESS || schedule(state.slots).some((entry) => entry.startWeek >= week);
 }
 
 export function gameReducer(state: GameState, action: GameAction): GameState {
@@ -223,7 +368,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
 
   switch (action.type) {
     case "start":
-      return payday({ ...createGame(), screen: "play" });
+      return payday({ ...createGame(), name: action.name?.trim() || DEFAULT_NAME, screen: "play" });
 
     case "restart":
       return createGame();
@@ -237,11 +382,58 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       if (state.phase !== "shop") return state;
       return notify({ ...state, phase: "menu" }, { type: "menu" });
 
+    case "openMart":
+      if (state.phase !== "shop") return state;
+      return { ...state, phase: "mart" };
+
+    case "closeMart":
+      if (state.phase !== "mart") return state;
+      return { ...state, phase: "shop" };
+
     case "buy": {
-      if (!state.shopOpen || state.phase !== "shop") return notify(state, { type: "shopClosed" });
+      if (!state.shopOpen || state.phase !== "mart") return notify(state, { type: "shopClosed" });
       const item = ITEMS.find((it) => it.id === action.item);
       if (!item) return state;
+      if (state.bought.items >= ITEMS_PER_MONTH) return notify(state, { type: "itemLimit" });
       if (state.money < item.price) return notify(state, { type: "insufficientFunds", item: item.id });
+      const { stats, delta } = addStats(state.stats, grown(state.stats, item.effect));
+      return notify(
+        withDelta(
+          {
+            ...state,
+            stats,
+            money: state.money - item.price,
+            bought: { ...state.bought, items: state.bought.items + 1 },
+            owned: { ...state.owned, [item.id]: (state.owned[item.id] ?? 0) + 1 },
+          },
+          delta
+        ),
+        { type: "bought", item: item.id }
+      );
+    }
+
+    case "openCloset":
+      if (state.phase !== "shop") return state;
+      return { ...state, phase: "closet" };
+
+    case "closeCloset":
+      if (state.phase !== "closet") return state;
+      return { ...state, phase: "shop", fitting: null };
+
+    case "pickOutfit": {
+      if (state.phase !== "closet") return state;
+      const outfit = action.outfit;
+      if (outfit === null || state.closet.includes(outfit))
+        return notify({ ...state, outfit, fitting: null }, { type: "outfitWorn", outfit });
+      return notify({ ...state, fitting: outfit }, { type: "outfitTried", outfit });
+    }
+
+    case "buyOutfit": {
+      const outfit = state.fitting;
+      if (state.phase !== "closet" || !outfit) return state;
+      if (state.bought.outfit) return notify(state, { type: "outfitLimit" });
+      const item = OUTFITS.find((it) => it.id === outfit)!;
+      if (state.money < item.price) return notify(state, { type: "insufficientFunds", item: outfit });
       const { stats, delta } = addStats(state.stats, item.effect);
       return notify(
         withDelta(
@@ -249,11 +441,14 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
             ...state,
             stats,
             money: state.money - item.price,
-            owned: { ...state.owned, [item.id]: (state.owned[item.id] ?? 0) + 1 },
+            bought: { ...state.bought, outfit: true },
+            closet: [...state.closet, outfit],
+            outfit,
+            fitting: null,
           },
           delta
         ),
-        { type: "bought", item: item.id }
+        { type: "outfitBought", outfit }
       );
     }
 
@@ -291,18 +486,48 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       if (state.phase !== "run") return state;
       const done = state.results.length;
       let s = state;
-      while (s.results.length < state.slots.length) s = runNext(s);
-      return notify(withDelta({ ...s, phase: "monthEnd" }, sumDeltas(s.results.slice(done))), {
-        type: "monthEnd",
-      });
+      while (s.phase === "run") s = runNext(s);
+      return withDelta(s, sumDeltas(s.results.slice(done)));
     }
 
-    case "nextMonth":
-      if (state.phase !== "monthEnd" || state.month >= LAST_MONTH) return state;
+    case "pickEvent": {
+      if (state.phase !== "event" || !state.event) return state;
+      const choice = EVENTS[state.event.id].choices[action.choice];
+      if (!choice) return state;
+      let change = choice.effect ?? {};
+      let outcome: string | undefined;
+      let rank: number | undefined;
+      let bonus = state.bonus;
+      if (choice.stat) {
+        rank = statRank(state.stats, choice.stat);
+        const { label, rate } = EVENT_RANKS[rank];
+        change = rewardsScaled(change, rate);
+        outcome = label;
+      }
+      if (choice.contest) {
+        const { stat, cost, tiers } = choice.contest;
+        const tier = tiers.find((t) => state.stats[stat] >= t.min)!;
+        change = merge(cost, tier.effect);
+        outcome = tier.label;
+        if (state.event.id === "hackathon" || state.event.id === "exam")
+          bonus = { ...bonus, [state.event.id]: tier.points };
+      }
+      const { stats, delta } = addStats(state.stats, change);
+      return notify(
+        withDelta(
+          { ...state, stats, bonus, phase: "eventResult", event: { ...state.event, choice: action.choice, outcome, rank, delta } },
+          delta
+        ),
+        { type: "eventResult" }
+      );
+    }
+
+    case "closeEvent":
+      if (state.phase !== "eventResult") return state;
       return payday({ ...state, month: state.month + 1 });
 
     case "evaluate":
       if (state.phase !== "monthEnd" || state.month !== LAST_MONTH) return state;
-      return notify({ ...state, screen: "ending", ending: judge(state.stats) }, { type: "ending" });
+      return notify({ ...state, screen: "ending", ending: judge(state.stats, state.bonus, state.money) }, { type: "ending" });
   }
 }
