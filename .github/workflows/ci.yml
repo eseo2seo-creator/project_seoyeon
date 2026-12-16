@@ -19,6 +19,8 @@ jobs:
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
+      # LayoutProps and other route types live in .next/types, generated here
+      - run: bunx next typegen
       - run: bun run typecheck
       - run: bun run lint
       - run: bun run test
