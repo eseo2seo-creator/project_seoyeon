@@ -13,7 +13,6 @@ const ART = {
     done: ["ch-done.png", 512, 768],
     call: ["ch-call.png", 512, 768],
     meeting: ["ch-meeting.png", 325, 512],
-    rest: ["ch-rest.png", 512, 768],
   },
 } as const;
 
@@ -29,11 +28,11 @@ type CharacterKey = keyof typeof ART.ch;
 
 interface Look {
   bg: keyof typeof ART.bg;
-  ch: CharacterKey;
+  /** no character art for this situation yet */
+  ch: CharacterKey | null;
   fx?: string;
-  pose?: "stand" | "rest";
-  /** floating dugong position, or hidden when the art already has one */
-  dugong?: "team" | "none";
+  pose?: "stand";
+  dugong?: "team" | "rest";
   zzz?: boolean;
   dim?: boolean;
 }
@@ -49,7 +48,7 @@ export const LOOK = {
   bug2: { bg: "bug", ch: "done", fx: "bulb spark" },
   meet: { bg: "call", ch: "call" },
   team: { bg: "meeting", ch: "meeting", pose: "stand", dugong: "team" },
-  rest: { bg: "break", ch: "rest", pose: "rest", dugong: "none", zzz: true },
+  rest: { bg: "break", ch: null, dugong: "rest", zzz: true },
 } satisfies Record<string, Look>;
 
 export type LookKey = keyof typeof LOOK;
@@ -87,7 +86,7 @@ export function Scene({
 
   const key: LookKey = look === "bug" ? (solvedCut === cutKey ? "bug2" : "bug1") : look;
   const L: Look = LOOK[key];
-  const [chSrc, chW, chH] = ART.ch[L.ch];
+  const character = L.ch ? ART.ch[L.ch] : null;
   // dark circles are placed for the thinking pose only
   const fx = [L.fx, fatigue]
     .join(" ")
@@ -98,26 +97,41 @@ export function Scene({
   return (
     <div className={`fr scene nodia ${full ? "full" : ""} ${ending ? "ending" : ""}`} data-look={key}>
       <div className={`canvas ${L.dim ? "dim" : ""}`}>
-        <Image className="bg" src={`/art/${ART.bg[L.bg]}`} alt="" width={1200} height={800} unoptimized priority />
-        <div className={`ch ${L.pose ?? ""}`} data-fx={fx}>
-          <Image key={chSrc} src={`/art/${chSrc}`} alt="연구원" width={chW} height={chH} unoptimized />
-          <div className="fx" aria-hidden>
-            <i className="dark l" />
-            <i className="dark r" />
-            <i className="sweat" />
-            <i className="gloom" />
-            <b className="mark">?</b>
-            <b className="bulb">💡</b>
-            <b className="spark a">✨</b>
-            <b className="spark b">✨</b>
-            <b className="spark c">✨</b>
-          </div>
-        </div>
-        {L.dugong !== "none" && (
-          <div key={wiggleKey} className={`dgf ${L.dugong ?? ""} ${wiggleKey ? "wiggle" : ""}`}>
-            <Image src="/art/dugong.png" alt="듀공 조력자" width={495} height={460} unoptimized />
+        <Image
+          className="bg"
+          src={`/art/${ART.bg[L.bg]}`}
+          alt=""
+          width={1200}
+          height={800}
+          unoptimized
+          loading="eager"
+        />
+        {character && (
+          <div className={`ch ${L.pose ?? ""}`} data-fx={fx}>
+            <Image
+              key={character[0]}
+              src={`/art/${character[0]}`}
+              alt="연구원"
+              width={character[1]}
+              height={character[2]}
+              unoptimized
+            />
+            <div className="fx" aria-hidden>
+              <i className="dark l" />
+              <i className="dark r" />
+              <i className="sweat" />
+              <i className="gloom" />
+              <b className="mark">?</b>
+              <b className="bulb">💡</b>
+              <b className="spark a">✨</b>
+              <b className="spark b">✨</b>
+              <b className="spark c">✨</b>
+            </div>
           </div>
         )}
+        <div key={wiggleKey} className={`dgf ${L.dugong ?? ""} ${wiggleKey ? "wiggle" : ""}`}>
+          <Image src="/art/dugong.png" alt="듀공 조력자" width={495} height={460} unoptimized />
+        </div>
         {L.zzz && (
           <b className="zzz" aria-hidden>
             Z z z

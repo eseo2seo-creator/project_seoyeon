@@ -478,7 +478,9 @@ function WeekStrip({ state }: { state: GameState }) {
     <div className="fr navy nodia strip" data-testid="week-strip">
       {Array.from({ length: WEEKS_PER_MONTH }, (_, i) => {
         const c = cells[i];
-        const status = i < done ? "done" : i === current?.startWeek ? "now" : c ? "set" : "";
+        const running =
+          current && i >= current.startWeek && i < current.startWeek + ACTIVITIES[current.activity].weeks;
+        const status = i < done ? "done" : running ? "now" : c ? "set" : "";
         const label = !c
           ? `${i + 1}주 · 비어 있음`
           : c === "cont"
