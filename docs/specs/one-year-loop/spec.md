@@ -8,6 +8,7 @@
 - `엔지니어 메이커 게임 설계서 v0.7 다운로드.md`: 게임 규칙과 수치의 원본. 이 Spec은 4.1(체력별 획득률), 4.2(활동별 기본 효과), 6.1(월급), 6.2(쇼핑), 9(진급 평가와 엔딩)를 쓴다.
 - `docs/specs/one-year-loop/prototype.html`: 화면 구성과 흐름의 기준. 장면 영역, 오른쪽 정보 패널, 대화창, 행동 패널, 4주 진행 띠의 배치와 남색·금색·크림색 스타일, 각 단계의 패널 내용과 버튼을 여기서 가져온다. 같은 폴더의 `art/`가 프로토타입이 쓰는 그림이다.
 - `docs/specs/one-year-loop/art-assets.md`: 그림을 겹치는 방식, 받은 그림과 쓰임, 아직 필요한 그림.
+- `docs/specs/one-year-loop/game-rules.md`: 이 Spec을 구현한 뒤 사용자 요청으로 늘어난 규칙(이벤트, 강제 휴식, 매력, 쇼핑 매장, 엔딩 6종, 상금)과 현재 수치. 아래 내용과 다르면 이 문서가 현재 동작이다.
 - `docs/decisions/ui-composition.md`: 게임 화면은 직접 만든 UI로 만들고, 그 안의 일반 control은 가능한 한 shadcn 구성을 유지한다.
 
 ## User-visible outcomes
