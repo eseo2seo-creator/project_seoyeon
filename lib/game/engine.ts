@@ -190,6 +190,21 @@ export function createGame(): GameState {
 
 const clamp = (v: number) => Math.max(0, Math.min(100, v));
 
+/** Stats as they count: earned stats plus the worn outfit's effect, clamped to 0–100. */
+export function wornStats(state: GameState): Stats {
+  const effect = OUTFITS.find((o) => o.id === state.outfit)?.effect;
+  return effect ? addStats(state.stats, effect).stats : state.stats;
+}
+
+/** How the counted stats moved when the outfit changed, for the stat bars. */
+function redressed(before: GameState, after: GameState): GameState {
+  const was = wornStats(before);
+  const now = wornStats(after);
+  const delta: StatDelta = {};
+  for (const key of Object.keys(now) as StatKey[]) if (now[key] !== was[key]) delta[key] = now[key] - was[key];
+  return withDelta(after, delta);
+}
+
 export function tierOf(hp: number): Tier {
   return hp >= 51 ? "normal" : hp >= 21 ? "tired" : "exhausted";
 }
@@ -432,7 +447,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       if (state.phase !== "closet") return state;
       const outfit = action.outfit;
       if (outfit === null || state.closet.includes(outfit))
-        return notify({ ...state, outfit, fitting: null }, { type: "outfitWorn", outfit });
+        return notify(redressed(state, { ...state, outfit, fitting: null }), { type: "outfitWorn", outfit });
       return notify({ ...state, fitting: outfit }, { type: "outfitTried", outfit });
     }
 
@@ -442,20 +457,15 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       if (state.bought.outfit) return notify(state, { type: "outfitLimit" });
       const item = OUTFITS.find((it) => it.id === outfit)!;
       if (state.money < item.price) return notify(state, { type: "insufficientFunds", item: outfit });
-      const { stats, delta } = addStats(state.stats, item.effect);
       return notify(
-        withDelta(
-          {
-            ...state,
-            stats,
-            money: state.money - item.price,
-            bought: { ...state.bought, outfit: true },
-            closet: [...state.closet, outfit],
-            outfit,
-            fitting: null,
-          },
-          delta
-        ),
+        redressed(state, {
+          ...state,
+          money: state.money - item.price,
+          bought: { ...state.bought, outfit: true },
+          closet: [...state.closet, outfit],
+          outfit,
+          fitting: null,
+        }),
         { type: "outfitBought", outfit }
       );
     }
@@ -508,14 +518,14 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       let bonus = state.bonus;
       let prize: number | undefined;
       if (choice.stat) {
-        rank = statRank(state.stats, choice.stat);
+        rank = statRank(wornStats(state), choice.stat);
         const { label, rate } = EVENT_RANKS[rank];
         change = rewardsScaled(change, rate);
         outcome = label;
       }
       if (choice.contest) {
         const { stat, cost, tiers } = choice.contest;
-        const tier = tiers.find((t) => state.stats[stat] >= t.min)!;
+        const tier = tiers.find((t) => wornStats(state)[stat] >= t.min)!;
         change = merge(cost, tier.effect);
         outcome = tier.label;
         prize = tier.prize;
@@ -545,6 +555,6 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
 
     case "evaluate":
       if (state.phase !== "monthEnd" || state.month !== LAST_MONTH) return state;
-      return notify({ ...state, screen: "ending", ending: judge(state.stats, state.bonus, state.money) }, { type: "ending" });
+      return notify({ ...state, screen: "ending", ending: judge(wornStats(state), state.bonus, state.money) }, { type: "ending" });
   }
 }

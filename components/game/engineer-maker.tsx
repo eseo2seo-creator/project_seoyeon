@@ -28,6 +28,7 @@ import {
   hasMoreWeeks,
   schedule,
   tierOf,
+  wornStats,
   weeksFilled,
   type GameAction,
   type GameState,
@@ -332,6 +333,8 @@ const isGood = (k: StatKey, v: number) => (k === "st" ? v < 0 : v > 0);
 function StatPanel({ state }: { state: GameState }) {
   const tier = tierOf(state.stats.hp);
   const { label, rate } = TIER_INFO[tier];
+  // the worn outfit's effect counts while it is worn
+  const stats = wornStats(state);
   return (
     <div className="fr cream stats">
       {STAT_ORDER.map((k) => {
@@ -344,12 +347,12 @@ function StatPanel({ state }: { state: GameState }) {
             <span className="bar">
               <i
                 style={{
-                  width: `${state.stats[k]}%`,
+                  width: `${stats[k]}%`,
                   background: `linear-gradient(90deg, ${info.color}, ${info.colorHi})`,
                 }}
               />
             </span>
-            <span className="val">{state.stats[k]}</span>
+            <span className="val">{stats[k]}</span>
             {d ? (
               <span
                 key={state.deltaSeq}
@@ -591,7 +594,7 @@ function ActionPanel({ state, dispatch }: { state: GameState; dispatch: Dispatch
                 <span className="txt">
                   {outfitName(id)}
                   <small>
-                    {state.fitting === id
+                    {state.fitting && state.fitting === id
                       ? "입어 보는 중"
                       : state.outfit === id
                         ? "입는 중"
