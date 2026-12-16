@@ -352,9 +352,9 @@
   /* ending: the art fills the screen, the story plays in a dialogue box below */
   & .end-plate { left: 50%; translate: -50% 0; top: 14%; z-index: 5; padding: .7cqw 3.4cqw .7cqw 2cqw; font-family: var(--font-title); font-size: 1.6cqw; font-weight: 900; color: var(--nv-1); white-space: nowrap }
   & .end-plate .seal { right: -2.2cqw; top: -1.6cqw; width: 4.6cqw; font-size: 1.05cqw }
-  & .dlg.end-dlg { left: 6%; right: 6%; width: auto; top: auto; bottom: 3.5%; height: 19%; cursor: pointer; text-align: left; font-family: inherit }
+  & .dlg.end-dlg { left: 6%; right: 6%; width: auto; top: auto; bottom: 3.5%; height: auto; min-height: 19%; cursor: pointer; text-align: left; font-family: inherit }
   & .end-dlg .body { padding: 1.6cqw 2.2cqw .8cqw }
-  & .end-dlg .text { font-size: 1.2em }
+  & .end-dlg .text { font-size: 1.8em }
   & .end-dlg .count { position: absolute; right: 3cqw; bottom: .6cqw; font-size: .75em; color: var(--ink-2); font-weight: 700 }
   & .end-fade { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 30 }
   & .end-fade.fading { animation: em-fade-out 1.6s ease forwards; pointer-events: auto }
