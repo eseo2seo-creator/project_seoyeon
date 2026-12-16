@@ -93,7 +93,6 @@
     animation: em-breathe 3.2s ease-in-out infinite; filter: drop-shadow(0 .5cqw .6cqw rgba(0, 0, 0, .35));
   }
   & .ch.stand { left: 47%; top: 4%; width: auto; height: 96%; aspect-ratio: 650 / 1024 }
-  & .ch.rest { left: 20%; top: 14%; width: auto; height: 86%; aspect-ratio: 2 / 3 }
   & .canvas.dim .ch > img { filter: brightness(.8) saturate(.75) }
   & .ch > img { width: 100%; height: 100%; display: block; animation: em-chpop .35s ease }
   & .dgf {
@@ -140,7 +139,7 @@
   & .spark.b { left: 74%; top: 24%; animation-delay: .45s }
   & .spark.c { left: 28%; top: 2%; animation-delay: .9s }
   & .zzz {
-    position: absolute; left: 60%; top: 16%; font-size: 3em; font-weight: 900; color: #fff;
+    position: absolute; left: 30%; top: 30%; font-size: 3em; font-weight: 900; color: #fff;
     text-shadow: .2cqw .2cqw 0 #2a2650; animation: em-zz 2s ease-in-out infinite;
   }
   & .scene-tag {
