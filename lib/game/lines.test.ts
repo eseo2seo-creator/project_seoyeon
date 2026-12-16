@@ -95,3 +95,30 @@ describe("엔딩과 안내 대사의 조사", () => {
     expect(dugongLine(poor("chair")).text).toContain("*게이밍 의자*는 100만 원");
   });
 });
+
+describe("해커톤과 시험에서 듀공의 팁", () => {
+  /** `month`'s event screen, with stats set as given once it shows */
+  function eventOf(month: number, stats: Partial<GameState["stats"]>, outfit: GameState["outfit"] = null): GameState {
+    let s: GameState = { ...gameReducer(createGame(), { type: "start" }), month };
+    s = gameReducer(s, { type: "openPlan" });
+    s = gameReducer(s, { type: "addActivity", activity: "rest" });
+    s = gameReducer(s, { type: "addActivity", activity: "rest" });
+    s = gameReducer(gameReducer(s, { type: "run" }), { type: "skipRest" });
+    return { ...s, stats: { ...s.stats, ...stats }, outfit, closet: outfit ? [outfit] : [] };
+  }
+
+  test("해커톤에서는 지금 가장 높은 능력치로 승부하는 주제를 추천한다", () => {
+    expect(dugongLine(eventOf(6, { tech: 50, prob: 30, collab: 20 })).text).toContain("기술력이 제일 높으니 *AI 코드 자동화 도구*");
+    expect(dugongLine(eventOf(6, { tech: 20, prob: 30, collab: 50 })).text).toContain("협업력이 제일 높으니 *AI 협업 플랫폼*");
+  });
+
+  test("시험에서도 가장 높은 능력치의 복습 방향을 추천하고, 입은 옷의 효과까지 따진다", () => {
+    expect(dugongLine(eventOf(11, { tech: 20, prob: 40, comm: 30 })).text).toContain("문제해결력이 제일 높으니 *버그 분석 위주 복습*");
+    // the knit sweater adds 소통력 +15: 30 → 45 beats 문제해결력 40
+    expect(dugongLine(eventOf(11, { tech: 20, prob: 40, comm: 30 }, "cloth2")).text).toContain("소통력이 제일 높으니 *상황 판단 위주 복습*");
+  });
+
+  test("순위로 보상이 정해지는 긴급 메일에는 승부 팁을 붙이지 않는다", () => {
+    expect(dugongLine(eventOf(3, { tech: 50 })).text).not.toContain("제일 높으니");
+  });
+});

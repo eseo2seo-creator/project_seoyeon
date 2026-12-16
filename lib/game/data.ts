@@ -253,7 +253,8 @@ export const EVENTS: Record<EventId, MonthEvent> = {
   },
   hackathon: {
     title: "상반기 AI 해커톤",
-    intro: "드디어 *AI 해커톤*이듀공! 주제에 따라 유리한 능력치가 달라요.",
+    // 듀공 adds a tip naming the topic that suits the researcher best
+    intro: "드디어 *AI 해커톤*이듀공!",
     choices: [
       { icon: "🤖", label: "AI 코드 자동화 도구", contest: hackathon("tech") },
       { icon: "🔍", label: "AI 버그 분석 시스템", contest: hackathon("prob") },
@@ -272,7 +273,7 @@ export const EVENTS: Record<EventId, MonthEvent> = {
   },
   exam: {
     title: "하반기 역량인증 시험",
-    intro: "*역량인증 시험* 날이듀공! 어느 쪽을 중점으로 준비했나요?",
+    intro: "*역량인증 시험* 날이듀공!",
     choices: [
       { icon: "💻", label: "개발 기초 위주 복습", contest: exam("tech") },
       { icon: "🐞", label: "버그 분석 위주 복습", contest: exam("prob") },
