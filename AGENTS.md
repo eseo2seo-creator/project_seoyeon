@@ -25,3 +25,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 - 실행 중인 앱의 런타임 검증은 `next-dev-loop` 스킬(`/_next/mcp` + `agent-browser`)로 한다. 브라우저 확인을 요구하는 다른 스킬(`implement`, `build-prototype` 등)도 같은 도구를 쓴다.
 - `agent-browser`를 세션에서 처음 쓰기 전에 `agent-browser skills get core`를 실행해 설치된 버전의 사용법을 읽고 따른다.
 - Playwright(`e2e/*.spec.ts`, `bun run test:e2e`)는 반복 실행할 E2E 테스트 코드 전용이다. 런타임 검증을 Playwright 스크립트로 대신하지 않는다.
+
+# 배포
+
+- `main`에 머지되면 Vercel이 https://project-seoyeon.vercel.app 에 자동 배포한다. PR 브랜치는 Vercel 미리보기 주소를 받는다(Vercel 로그인 필요).
+- 사용자가 "배포해줘", "올려줘"처럼 반영을 요청하면 `merge` 스킬로 끝까지 진행한다: 작업 브랜치에 커밋 → 푸시 → PR → CI(`.github/workflows/ci.yml`: typecheck, lint, test)와 Vercel 체크 통과 확인 → 머지 → 로컬 정리 → 배포 주소 확인.
+- `main`에 직접 커밋하거나 푸시하지 않는다. 작업은 `feat/`, `fix/` 같은 브랜치에서 한다.
+- 루트 `art/`(사용자 원본 그림)와 `package-lock.json`은 커밋하지 않는다. 의존성 잠금 파일은 `bun.lock`이다.
+- 머지 방식: 커밋이 각각 의미 있는 단위면 rebase, 아니면 squash.
