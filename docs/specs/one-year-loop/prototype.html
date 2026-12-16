@@ -1,0 +1,842 @@
+<!--
+  prototype shell: the review chrome every prototype starts from.
+
+  Keep this comment in the prototype you grow from here: it is the contract,
+  and later turns work from that file rather than from this one.
+
+  Contract (extend product screens; keep the review shell):
+  - Product:  .sh-stage contains only end-user product UI. Keep review notes,
+               rationale, instructions, and approval controls in conversation.
+  - Screens:  <section data-screen="slug" data-title="Label"> inside .sh-stage.
+               The selector, arrow keys, and #hash routing build themselves.
+               Use one option per product destination or distinct surface,
+               named by its product role. Keep baselines, variants, comparison
+               labels, steps, indexes, and progress out of names and states.
+               Links may use href="#slug".
+  - States:   "Default" is automatic. A screen declares only representative
+               presets in data-states="Empty,Error". Use natural, screen-specific
+               names. Reserve presets for important multi-step results, forced
+               data or errors, or materially different structure; keep one-click
+               and transient states as interactions. Use data-when="Empty" on
+               preset-only elements. Call prototypeShell.setState("Name") on
+               entry and setState("Default") on exit, including when repeated
+               actions cross a preset condition.
+  - Viewport: "vp (m)" cycles full / 390 / 768. The 390 preset is a
+               fixed-height, internally scrolling phone frame. Start a
+               mobile-first prototype by adding class="sh-vp-390" to <body>
+               (or a bootstrap classList.add before the chrome script runs).
+  - Pinning:  keep in-frame bars (tab bars, CTAs) inside the phone with
+               position: sticky; position: fixed pins to the browser window.
+  - Tokens:   replace the project-tokens block with project tokens copied
+               verbatim. Map differing names to --background, --foreground, and
+               --font afterwards; replace network fonts with a system stack and
+               note that substitution. Without a design system, keep this
+               palette as the finished style. When the project ships dark
+               tokens, copy them under .sh-theme-dark, which the shell sets
+               on both the root element and body, so :root.sh-theme-dark and
+               body.sh-theme-dark work too. A .dark class or a
+               prefers-color-scheme media query copied verbatim would follow
+               the reviewer's system instead of the toggle.
+  - Theme:    the light / dark switch (t) changes the product surface only.
+               It appears only when a .sh-theme-dark rule declares dark tokens,
+               so a prototype without them carries no theme control. Prototypes
+               always load light; the review bar keeps its own dark styling in
+               both themes so it still reads as chrome.
+  - Placeholders: .wf-pic stands in for pictures the prototype has no real
+               files for. Use real text everywhere text belongs.
+
+  - Chrome:   Keep exactly the screen selector, selected-screen state selector,
+               viewport cycle, and theme toggle.
+
+  Self-contained by design: no build, no framework, no network.
+-->
+<meta charset="utf-8">
+<title>엔지니어 메이커 — Prototype</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  /* ── project tokens (app/globals.css :root, light only). The game surface
+        is a custom UI with its own fixed night-navy palette, so no dark theme. ── */
+  :root {
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.145 0 0);
+    --primary: oklch(0.205 0 0);
+    --primary-foreground: oklch(0.985 0 0);
+    --destructive: oklch(0.577 0.245 27.325);
+    --radius: 0.625rem;
+    --font: "Malgun Gothic", "Apple SD Gothic Neo", system-ui, sans-serif;
+    --font-title: "Batang", "Nanum Myeongjo", "AppleMyungjo", Georgia, serif;
+
+    /* game palette: night navy, antique gold, cream paper, lavender */
+    --nv-1: #2c3170; --nv-2: #1f2358; --nv-3: #141640; --nv-4: #0c0d2a;
+    --gold: #c9a85c; --gold-hi: #f2dc98; --gold-dk: #7d6430;
+    --cream: #f5eedb; --cream-2: #e9dfc4; --ink: #2a2650; --ink-2: #5a5480;
+    --lav: #c9c2e6; --lav-dk: #8e86c0; --sand: #ebdfc2;
+    --up: #2f8a55; --down: #c0392b;
+  }
+
+  /* ── review chrome (sh-*): keep; extend product styles elsewhere ── */
+  * { box-sizing: border-box }
+  body {
+    margin: 0; padding: 0 0 40px;
+    background: #101128; color: var(--foreground, #3a3a3a);
+    font-family: var(--font, system-ui, sans-serif);
+  }
+  .sh-bar {
+    position: sticky; top: 0; z-index: 999;
+    display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+    padding: 8px 12px; background: #191a1c; color: #d7d7d7;
+    font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  .sh-bar b, .sh-control-label { color: #8a8f98; font-weight: 500 }
+  .sh-control { display: inline-flex; gap: 5px; align-items: center }
+  .sh-bar button {
+    border: 1px solid #3a3d42; background: none; color: inherit;
+    font: inherit; padding: 2px 9px; border-radius: 99px; cursor: pointer;
+  }
+  .sh-bar select {
+    width: 170px; border: 1px solid #3a3d42; background: #232428; color: inherit;
+    font: inherit; padding: 3px 28px 3px 9px; border-radius: 7px; cursor: pointer;
+    color-scheme: dark;
+  }
+  #sh-screen { width: 190px }
+  .sh-bar button.on { background: #d7d7d7; color: #191a1c; border-color: #d7d7d7 }
+  .sh-theme { display: inline-flex; border: 1px solid #3a3d42; border-radius: 99px; overflow: hidden }
+  .sh-theme button { border: 0; border-radius: 0; padding: 2px 10px }
+  .sh-spacer { flex: 1 }
+  .sh-stage { max-width: 1160px; margin: 0 auto; padding: 12px 16px 0 }
+  [hidden] { display: none !important }
+
+  /* viewport presets */
+  .sh-vp-390 .sh-stage {
+    max-width: 390px; background: var(--background, #f6f6f6);
+    border: 10px solid #191a1c; border-radius: 28px;
+    padding: 16px 12px; height: min(844px, calc(100dvh - 52px));
+    overflow-y: auto; margin-top: 12px;
+  }
+  .sh-vp-768 .sh-stage {
+    max-width: 768px; border: 1px solid #c4c4c4; border-radius: 12px;
+    padding: 16px; margin-top: 12px;
+  }
+
+  /* placeholders */
+  .wf-pic  { border-radius: 4px; background:
+             repeating-linear-gradient(45deg, #e9e9e9, #e9e9e9 6px, #f2f2f2 6px, #f2f2f2 12px) }
+  .sh-theme-dark .wf-pic { background: repeating-linear-gradient(45deg,
+             color-mix(in srgb, var(--foreground) 16%, transparent) 0 6px,
+             color-mix(in srgb, var(--foreground) 8%, transparent) 6px 12px) }
+
+  /* ───────────── product: game surface ───────────── */
+  .game {
+    position: relative; width: 100%; aspect-ratio: 3 / 2;
+    container-type: inline-size; overflow: hidden; line-height: 1.45;
+    background: var(--nv-2); color: var(--ink);
+    box-shadow: 0 0 0 .3vw var(--gold), 0 0 0 .55vw var(--nv-4), 0 16px 40px rgba(0,0,0,.6);
+    user-select: none;
+  }
+  .game > * { font-size: 1.4cqw }  /* cqw resolves against .game for descendants */
+
+  /* gold-trimmed frame used by every box */
+  .fr { position: absolute; border: .25cqw solid var(--gold); border-radius: .35cqw;
+    box-shadow: 0 0 0 .22cqw var(--nv-4), inset 0 0 0 .18cqw var(--nv-4), inset 0 0 0 .36cqw rgba(201,168,92,.55); }
+  .fr.cream { background: linear-gradient(var(--cream), var(--cream-2)); color: var(--ink) }
+  .fr.navy { background: linear-gradient(var(--nv-1), var(--nv-2)); color: var(--cream) }
+  .fr::before, .fr::after { content: "◆"; position: absolute; color: var(--gold); font-size: .9em; line-height: 1;
+    text-shadow: 0 0 .2cqw var(--nv-4) }
+  .fr::before { left: -.55cqw; top: -.65cqw } .fr::after { right: -.55cqw; bottom: -.65cqw }
+  .fr.nodia::before, .fr.nodia::after { display: none }
+
+  /* ── top banner with night skyline ── */
+  .banner { left: .6%; right: .6%; top: .8%; height: 9.5%; overflow: hidden;
+    background:
+      radial-gradient(circle at 12% 30%, #fff 0 .08cqw, transparent .12cqw),
+      radial-gradient(circle at 28% 60%, #fff 0 .06cqw, transparent .1cqw),
+      radial-gradient(circle at 70% 25%, #fff 0 .08cqw, transparent .12cqw),
+      radial-gradient(circle at 84% 55%, #fff 0 .06cqw, transparent .1cqw),
+      linear-gradient(var(--nv-3), var(--nv-1)); }
+  .banner .sky { position: absolute; left: 0; right: 0; bottom: 0; height: 55%; background: #1a1c4a; opacity: .9;
+    clip-path: polygon(0 60%,4% 60%,4% 30%,7% 30%,7% 50%,12% 50%,12% 20%,14% 20%,14% 5%,15% 5%,15% 20%,17% 20%,17% 55%,22% 55%,22% 35%,26% 35%,26% 60%,74% 60%,74% 30%,78% 30%,78% 45%,82% 45%,82% 15%,84% 15%,84% 0,85% 0,85% 15%,87% 15%,87% 40%,92% 40%,92% 25%,96% 25%,96% 50%,100% 50%,100% 100%,0 100%) }
+  .banner .sky::after { content: ""; position: absolute; inset: 0;
+    background: radial-gradient(circle, #ffd98a 0 .1cqw, transparent .14cqw) 0 0 / 1.3cqw .9cqw; opacity: .7 }
+  .banner .emb { position: absolute; left: .8%; top: 8%; bottom: 8%; aspect-ratio: 1.1; border-right: .2cqw solid var(--gold);
+    display: grid; place-items: center; color: var(--gold-hi); font-size: 2.2em }
+  .banner .ttl { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 1.4cqw;
+    font-family: var(--font-title); font-size: 2.6em; font-weight: 900; letter-spacing: .25em; color: var(--gold-hi);
+    text-shadow: .15cqw .2cqw 0 var(--nv-4) }
+  .banner .ttl i { font-style: normal; font-size: .6em; color: var(--gold) }
+
+  /* ── scene: artwork canvas (3:2 background + transparent layers) ── */
+  .scene { left: .6%; top: 11.4%; width: 69.4%; bottom: .8%; overflow: hidden; background: var(--nv-3) }
+  .scene.full { width: auto; right: .6% }
+  .canvas { position: absolute; top: 0; height: 100%; aspect-ratio: 3 / 2; left: 50%; transform: translateX(-54%) }
+  .scene.full .canvas { width: 100%; height: auto; top: 50%; left: 0; transform: translateY(-50%) }
+  .canvas .bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block }
+  .ch { position: absolute; left: 33.5%; top: 17%; width: 29%; aspect-ratio: 2 / 3; transform-origin: 50% 90%;
+    animation: breathe 3.2s ease-in-out infinite; filter: drop-shadow(0 .5cqw .6cqw rgba(0,0,0,.35)) }
+  .ch.stand { left: 47%; top: 4%; width: auto; height: 96%; aspect-ratio: 650 / 1024 }
+  .ch > img { width: 100%; height: 100%; display: block }
+  .ch.pop > img { animation: chpop .35s ease }
+  @keyframes chpop { from { transform: translateY(3%); opacity: .2 } to { transform: none; opacity: 1 } }
+  @keyframes breathe { 50% { transform: translateY(.4%) scaleY(1.008) } }
+  .dgf { position: absolute; left: 60%; top: 7%; width: 18%; animation: float 3.4s ease-in-out infinite;
+    filter: drop-shadow(0 .8cqw .8cqw rgba(0,0,0,.35)) }
+  .dgf img { width: 100%; display: block }
+  .dgf.team { left: 13%; top: 10% }
+  .dgf.rest { left: 40%; top: 12%; width: 22% }
+  @keyframes float { 50% { transform: translateY(-6%) rotate(-3deg) } }
+  .dgf.wiggle { animation: wiggle .45s ease 2 }
+  @keyframes wiggle { 25% { transform: rotate(-12deg) } 75% { transform: rotate(12deg) } }
+
+  /* expression effects layered on the character (positions in % of the character box) */
+  .fx { position: absolute; inset: 0; pointer-events: none }
+  .fx > * { position: absolute; display: none; font-style: normal }
+  .ch[data-fx~="dark"] .dark, .ch[data-fx~="sweat"] .sweat, .ch[data-fx~="gloom"] .gloom,
+  .ch[data-fx~="mark"] .mark, .ch[data-fx~="bulb"] .bulb, .ch[data-fx~="spark"] .spark,
+  .ch[data-fx~="blush"] .blush { display: block }
+  .dark { width: 7%; height: 2%; border-radius: 50%; transform: translate(-50%, -50%);
+    background: radial-gradient(ellipse, rgba(80,40,110,.8) 30%, rgba(80,40,110,0) 72%) }
+  .dark.l { left: 34.2%; top: 43.6% } .dark.r { left: 50.5%; top: 43.3% }
+  .sweat { left: 66%; top: 28%; width: 4.5%; aspect-ratio: .72; border-radius: 50% 50% 50% 50% / 62% 62% 38% 38%;
+    background: radial-gradient(circle at 38% 60%, #fff 0 12%, #9ad8ff 22%, #3a8ad8 80%); rotate: 180deg;
+    box-shadow: 0 0 0 .12cqw #1a3a6a; animation: drip 1.8s ease-in infinite }
+  @keyframes drip { 0% { translate: 0 0; opacity: 0 } 25% { opacity: 1 } 100% { translate: 0 140%; opacity: 0 } }
+  .gloom { left: 30%; top: 4%; width: 36%; height: 16%;
+    background: repeating-linear-gradient(90deg, rgba(70,50,150,.75) 0 .3cqw, transparent .3cqw 1.3cqw);
+    -webkit-mask: linear-gradient(transparent, #000 35%, #000 60%, transparent); mask: linear-gradient(transparent, #000 35%, #000 60%, transparent);
+    animation: gloom 2.2s ease-in-out infinite }
+  @keyframes gloom { 50% { opacity: .35; translate: 0 8% } }
+  .mark { left: 68%; top: 10%; font-size: 4em; font-weight: 900; color: #fff; line-height: 1;
+    text-shadow: .2cqw .2cqw 0 #2a2650, 0 0 .5cqw #000; animation: bob 1s ease-in-out infinite }
+  .bulb { left: 66%; top: 6%; font-size: 4.2em; line-height: 1; filter: drop-shadow(0 0 1.2cqw #ffe060); animation: bob .8s ease-in-out infinite }
+  @keyframes bob { 50% { translate: 0 -18% } }
+  .spark { font-size: 2.2em; line-height: 1; animation: tw 1.4s ease-in-out infinite }
+  .spark.a { left: 18%; top: 16% } .spark.b { left: 74%; top: 24%; animation-delay: .45s } .spark.c { left: 28%; top: 2%; animation-delay: .9s }
+  @keyframes tw { 0%, 100% { opacity: 0; scale: .5 } 50% { opacity: 1; scale: 1.1 } }
+  .blush { left: 30%; top: 45%; width: 24%; height: 3%;
+    background: radial-gradient(ellipse at 18% 50%, rgba(255,120,150,.55) 0 30%, transparent 32%), radial-gradient(ellipse at 82% 50%, rgba(255,120,150,.55) 0 30%, transparent 32%) }
+  .zzz { position: absolute; left: 30%; top: 30%; font-size: 3em; font-weight: 900; color: #fff; text-shadow: .2cqw .2cqw 0 #2a2650; animation: zz 2s ease-in-out infinite }
+  @keyframes zz { 0% { opacity: 0; translate: 0 20% } 50% { opacity: 1 } 100% { opacity: 0; translate: 20% -40% } }
+  .scene-tag { position: absolute; left: 2%; top: 3%; z-index: 4; padding: .15cqw 1.4cqw; font-weight: 900; color: var(--gold-hi);
+    background: linear-gradient(var(--nv-1), var(--nv-2)); border: .2cqw solid var(--gold); border-radius: .3cqw; box-shadow: 0 0 0 .2cqw var(--nv-4) }
+
+  /* ── right column ── */
+  .profile { left: 70.9%; right: .6%; top: 11.4%; height: 13%; padding: .8cqw 1.3cqw }
+  .profile .nm { font-family: var(--font-title); font-size: 1.5em; font-weight: 900; display: flex; align-items: center; gap: .5cqw }
+  .profile .nm i { font-style: normal; color: var(--lav-dk); font-size: .8em }
+  .profile .tag { font-size: .85em; color: var(--ink-2) }
+  .profile .row { display: flex; justify-content: space-between; margin-top: .35cqw; font-weight: 800; font-size: .95em }
+  .profile .row b { color: #8a5a10 }
+  .stats { left: 70.9%; right: .6%; top: 25.8%; height: 34%; padding: .8cqw 1.1cqw }
+  .stat { position: relative; display: grid; grid-template-columns: 1.7em 5.3em 1fr 2em; align-items: center; gap: .5cqw; padding: .28cqw 0;
+    border-bottom: .1cqw solid rgba(142,134,192,.35) }
+  .stat .ic { font-size: 1.05em; text-align: center }
+  .stat .lbl { font-weight: 800; white-space: nowrap }
+  .stat .val { text-align: right; font-weight: 900; font-variant-numeric: tabular-nums }
+  .bar { position: relative; height: 1.15cqw; border-radius: .6cqw; overflow: hidden; background: #3a3660;
+    box-shadow: inset 0 .12cqw .15cqw rgba(0,0,0,.6), 0 0 0 .14cqw var(--ink) }
+  .bar i { position: absolute; inset: 0 auto 0 0; border-radius: .6cqw; transition: width .7s cubic-bezier(.3,1.3,.5,1);
+    box-shadow: inset 0 .3cqw 0 rgba(255,255,255,.35) }
+  .stat .delta { position: absolute; right: 2.6em; top: 50%; transform: translateY(-50%); font-size: .8em; font-weight: 900;
+    opacity: 0; padding: 0 .4em; border-radius: 99px; background: var(--cream) }
+  .stat .delta.show { opacity: 1; animation: pop .6s ease }
+  @keyframes pop { 0% { transform: translateY(-50%) scale(.5) } 60% { transform: translateY(-90%) scale(1.2) } 100% { transform: translateY(-50%) scale(1) } }
+  .delta.up { color: var(--up) } .delta.down { color: var(--down) }
+  .cond { display: flex; justify-content: space-between; align-items: center; margin-top: .5cqw; font-weight: 800 }
+  .cond b { padding: .05em .8em; border-radius: 99px; font-size: .88em; color: #fff }
+  .cond b.normal { background: #3f8a6a } .cond b.tired { background: #b88a2a } .cond b.exhausted { background: #b0403a; animation: blink 1.2s infinite }
+  @keyframes blink { 50% { box-shadow: 0 0 .8cqw #ff6a5a } }
+  .quote { left: 70.9%; right: .6%; top: 61.2%; height: 8.6%; padding: .6cqw 1.2cqw; display: flex; align-items: center; gap: .8cqw;
+    font-size: .95em; font-weight: 700; color: var(--ink-2) }
+  .quote .flw { font-size: 1.6em; color: var(--lav-dk) }
+
+  /* ── dialogue box (bottom-left, over the scene) ── */
+  .dlg { left: 4%; width: 40%; top: 69.5%; height: 18%; padding: 0; display: flex; z-index: 5 }
+  .dlg .por { width: 24%; flex: none; border-right: .25cqw solid var(--gold); background: linear-gradient(#3a4a8a, #24306a); position: relative; overflow: hidden }
+  .dlg .por img { position: absolute; left: -38%; top: -4%; width: 175%; display: block }
+  .dlg .body { flex: 1; position: relative; padding: 1.6cqw 1.4cqw .8cqw }
+  .dlg .who { position: absolute; left: 1cqw; top: -1.2cqw; padding: .05cqw 1.2cqw; font-weight: 900; color: var(--gold-hi);
+    background: linear-gradient(var(--nv-1), var(--nv-2)); border: .2cqw solid var(--gold); border-radius: .3cqw; font-size: .95em }
+  .dlg .text { font-weight: 700; font-size: 1.05em; white-space: pre-line; line-height: 1.5 }
+  .dlg .text em { font-style: normal; color: #8a3a5a; font-weight: 900 }
+  .dlg .more { position: absolute; right: 1.2cqw; bottom: .6cqw; color: var(--nv-1); animation: bounce 1s infinite; font-size: .8em }
+  @keyframes bounce { 50% { transform: translateY(30%) } }
+
+  /* ── action panel (bottom-right) ── */
+  .act { left: 45.4%; right: .6%; top: 71.2%; height: 21.4%; padding: .9cqw 1.3cqw .8cqw; display: flex; flex-direction: column; z-index: 5 }
+  .act .hd { display: flex; align-items: center; justify-content: center; gap: .8cqw; font-weight: 900; color: var(--ink); margin-bottom: .6cqw; position: relative }
+  .act .hd::before, .act .hd::after { content: ""; flex: 0 1 12%; height: .14cqw; background: linear-gradient(90deg, transparent, var(--gold)) }
+  .act .hd::after { transform: scaleX(-1) }
+  .act .hd .tools { position: absolute; right: 0; display: flex; gap: .4cqw }
+  .act .grid { flex: 1; display: grid; gap: .7cqw; min-height: 0 }
+  .act .note { font-size: .88em; color: var(--ink-2); text-align: center; font-weight: 700 }
+
+  .tile { font: inherit; cursor: pointer; border-radius: .35cqw; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .1cqw;
+    border: .22cqw solid var(--nv-1); box-shadow: inset 0 0 0 .18cqw rgba(255,255,255,.35), 0 .25cqw 0 var(--nv-4); font-weight: 900; color: var(--ink); line-height: 1.2;
+    background: linear-gradient(var(--sand), #d9caa4); transition: transform .08s; min-height: 0; padding: .2cqw }
+  .tile .ic { font-size: 1.9em; line-height: 1 }
+  .tile small { font-weight: 600; font-size: .72em; color: var(--ink-2) }
+  .tile.t-nv { background: linear-gradient(var(--nv-1), var(--nv-2)); color: var(--cream); border-color: var(--gold) }
+  .tile.t-nv small { color: var(--lav) }
+  .tile.t-lv { background: linear-gradient(var(--lav), #aea6d6) }
+  .tile:hover:not([aria-disabled="true"]) { filter: brightness(1.08); outline: .2cqw solid var(--gold-hi); outline-offset: .1cqw }
+  .tile:active:not([aria-disabled="true"]) { transform: translateY(.18cqw); box-shadow: inset 0 0 0 .18cqw rgba(255,255,255,.35) }
+  .tile[aria-disabled="true"] { opacity: .45; cursor: not-allowed; filter: grayscale(.5) }
+  .tile:focus-visible { outline: .22cqw solid var(--gold-hi) }
+
+  .btn { font: inherit; font-weight: 900; cursor: pointer; color: var(--cream); border-radius: .3cqw; padding: .25cqw 1.1cqw;
+    background: linear-gradient(var(--nv-1), var(--nv-2)); border: .18cqw solid var(--gold); box-shadow: 0 .2cqw 0 var(--nv-4) }
+  .btn.sm { font-size: .82em; padding: .1cqw .8cqw }
+  .btn.gold { background: linear-gradient(var(--gold-hi), var(--gold)); color: var(--ink); border-color: var(--nv-1) }
+  .btn:hover:not([aria-disabled="true"]) { filter: brightness(1.15) }
+  .btn[aria-disabled="true"] { opacity: .45; cursor: not-allowed }
+  .btn:focus-visible { outline: .2cqw solid var(--gold-hi); outline-offset: .15cqw }
+
+  .chips { display: flex; flex-wrap: wrap; gap: .4cqw; justify-content: center }
+  .chip { padding: .05cqw .7cqw; border-radius: 99px; font-weight: 900; font-size: .9em; background: #fff8e6; border: .14cqw solid var(--cream-2) }
+  .chip.up { color: var(--up); border-color: #9fd8b0 } .chip.down { color: var(--down); border-color: #f0b0a8 }
+  .money-line { display: flex; justify-content: center; gap: 1.6cqw; font-weight: 900; font-size: 1.05em }
+
+  /* ── moon strip: four week slots ── */
+  .strip { left: 45.4%; right: .6%; top: 93.6%; bottom: .8%; display: flex; align-items: center; justify-content: space-around; padding: 0 1cqw; z-index: 5 }
+  .wk { display: flex; align-items: center; gap: .4cqw; color: var(--lav); font-size: .82em; font-weight: 800; white-space: nowrap }
+  .wk .moon { width: 1.6cqw; height: 1.6cqw; border-radius: 50%; background: #3a3d78; box-shadow: inset .4cqw 0 0 #6a6ab0; flex: none }
+  .wk.set .moon { background: #e8e0b8; box-shadow: inset .5cqw 0 0 #b8b080 }
+  .wk.done .moon { background: var(--gold-hi); box-shadow: 0 0 .5cqw var(--gold) }
+  .wk.now .moon { background: #fff4c0; box-shadow: 0 0 .9cqw #fff4c0 }
+  .wk.set, .wk.done, .wk.now { color: var(--cream) }
+  .strip .star { color: var(--gold); font-size: .9em }
+
+  /* ── title screen ── */
+  .title-card { left: 4%; width: 34%; top: 20%; padding: 2cqw 1.6cqw; text-align: center; z-index: 5 }
+  .logo-en { font-family: var(--font-title); font-size: 1em; letter-spacing: .5em; color: var(--ink-2); font-weight: 800 }
+  .logo-ko { font-family: var(--font-title); font-size: 2.4em; white-space: nowrap; font-weight: 900; color: var(--nv-1); letter-spacing: .12em; margin: .3cqw 0 }
+  .logo-sub { color: var(--ink-2); font-weight: 700; margin: .6cqw 0 1.4cqw; font-size: .95em }
+  .title-card .tile { width: 70%; margin: 0 auto; padding: .7cqw; flex-direction: row; gap: .8cqw; font-size: 1.1em }
+
+  /* ── ending certificate ── */
+  .cert { left: 4%; width: 52%; top: 14%; bottom: 6%; z-index: 6; padding: 1.8cqw 2.6cqw; display: flex; flex-direction: column; gap: .7cqw }
+  .cert .kick { text-align: center; font-family: var(--font-title); font-weight: 800; letter-spacing: .3em; color: var(--ink-2) }
+  .cert .nm { text-align: center; font-family: var(--font-title); font-size: 2.3em; font-weight: 900; color: var(--nv-1); line-height: 1.15 }
+  .seal { position: absolute; right: 2cqw; top: 1.4cqw; width: 7cqw; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center;
+    font-family: var(--font-title); font-weight: 900; font-size: 1.15em; color: #fff; transform: rotate(-12deg);
+    box-shadow: inset 0 0 0 .35cqw rgba(255,255,255,.35), 0 .3cqw .5cqw rgba(0,0,0,.3) }
+  .seal.ok { background: radial-gradient(circle, #c9485c 0 60%, #a02a3e 61%) } .seal.ng { background: radial-gradient(circle, #6a6890 0 60%, #4a4870 61%) }
+  .score { display: grid; grid-template-columns: 1fr auto; gap: .2cqw 2cqw; padding: .7cqw 1.2cqw; border-top: .15cqw solid var(--gold); border-bottom: .15cqw solid var(--gold); font-weight: 700 }
+  .score span:nth-child(even) { text-align: right; font-weight: 900; font-variant-numeric: tabular-nums }
+  .score .tot { border-top: .1cqw dashed var(--gold); padding-top: .25cqw; font-family: var(--font-title); font-size: 1.15em; color: var(--nv-1); font-weight: 900 }
+  .cert .story { flex: 1; white-space: pre-line; font-weight: 600 }
+  .cert .dsay { display: flex; align-items: center; gap: .8cqw; font-weight: 900; color: #8a3a5a }
+  .cert .dsay img { width: 6cqw; flex: none }
+  .cert .foot { display: flex; justify-content: flex-end }
+</style>
+
+<header class="sh-bar">
+  <b>proto</b>
+  <label class="sh-control"><span class="sh-control-label">screen</span><select id="sh-screen"></select></label>
+  <span class="sh-spacer"></span>
+  <label class="sh-control"><span class="sh-control-label">state</span><select id="sh-state"></select></label>
+  <button id="sh-vp">vp: full (m)</button>
+  <div class="sh-theme" id="sh-theme" role="group" aria-label="theme (t)" hidden>
+    <button data-theme="light">light</button><button data-theme="dark">dark</button>
+  </div>
+</header>
+
+<main class="sh-stage">
+
+  <!-- ───────── 시작 화면 ───────── -->
+  <section data-screen="title" data-title="시작 화면">
+    <div class="game" data-component="new:GameStage">
+      <div class="fr navy nodia banner"><div class="sky"></div><div class="emb">☾</div><div class="ttl"><i>✦</i>엔지니어 메이커<i>✦</i></div></div>
+      <div class="fr scene full nodia" data-scene="title"></div>
+      <div class="fr cream title-card" data-component="new:GameWindow">
+        <div class="logo-en">ENGINEER MAKER</div>
+        <div class="logo-ko">엔지니어 메이커</div>
+        <div class="logo-sub">신입 SW 연구원의 1년을 키워 진급에 도전하세요<br>약 20분 · 언제 멈춰도 괜찮아요</div>
+        <button class="tile t-nv" id="btn-start" data-component="Button"><span class="ic">🌙</span>새로 시작</button>
+      </div>
+      <div class="fr cream dlg" style="left:4%;width:44%">
+        <div class="por"><img src="art/dugong.png" alt=""></div>
+        <div class="body"><span class="who">듀공</span><div class="text">어서 오세듀공! 연구원님의 1년, 제가 꼼꼼히 챙길게요.</div><span class="more">▼</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────── 육성 화면 ───────── -->
+  <section data-screen="play" data-title="육성 화면" data-states="탈진 상태,12월">
+    <div class="game" data-component="new:GameStage">
+      <div class="fr navy nodia banner"><div class="sky"></div><div class="emb">☾</div><div class="ttl"><i>✦</i>엔지니어 메이커<i>✦</i></div></div>
+
+      <div class="fr scene nodia" data-scene="play"></div>
+
+      <div class="fr cream profile" data-component="new:ProfileCard">
+        <div class="nm"><i>✧</i>신입 연구원</div>
+        <div class="tag">버그와 친해지는 중인, 입사 1년차 SW 연구원.</div>
+        <div class="row"><span>📅 <span id="d-month">1</span>월 · <span id="d-week">월급날</span></span><span>💰 <b id="d-money">100만 원</b></span></div>
+      </div>
+
+      <div class="fr cream stats" data-component="new:StatPanel">
+        <div id="stat-rows"></div>
+        <div class="cond"><span>컨디션</span><b id="d-cond" class="normal">정상 · 효율 100%</b></div>
+      </div>
+
+      <div class="fr cream quote" data-component="new:MoodLine"><span class="flw">❀</span><span id="q-text">오늘도, 조금 더 나은 내가 되는 중이야.</span></div>
+
+      <div class="fr cream dlg" data-component="new:DialogueBox">
+        <div class="por"><img src="art/dugong.png" alt=""></div>
+        <div class="body"><span class="who">듀공</span><div class="text" id="m-text"></div><span class="more">▼</span></div>
+      </div>
+
+      <div class="fr cream act" data-component="new:ActionPanel">
+        <div class="hd"><span id="a-title">이번 달은 무엇을 할까요?</span><span class="tools" id="a-tools"></span></div>
+        <div class="grid" id="a-grid"></div>
+      </div>
+
+      <div class="fr navy nodia strip" data-component="new:WeekStrip" id="strip"></div>
+    </div>
+  </section>
+
+  <!-- ───────── 엔딩 ───────── -->
+  <section data-screen="ending" data-title="엔딩" data-states="만년 연구원,번아웃 연구원">
+    <div class="game" data-component="new:GameStage">
+      <div class="fr navy nodia banner"><div class="sky"></div><div class="emb">☾</div><div class="ttl"><i>✦</i>엔지니어 메이커<i>✦</i></div></div>
+      <div class="fr scene full nodia" data-scene="ending"></div>
+      <div class="fr cream cert" data-component="new:EndingCertificate">
+        <div class="seal ok" id="e-seal">진급</div>
+        <div class="kick">1년 후 · 진급 평가 결과</div>
+        <div class="nm" id="e-name">평범하지만 성공한 연구원</div>
+        <div class="score">
+          <span>개발 역량 (기술력 + 문제해결력)</span><span id="e-dev">38 / 40</span>
+          <span>조직 역량 (소통력 + 협업력)</span><span id="e-org">27 / 30</span>
+          <span class="tot">진급 점수</span><span class="tot" id="e-tot">65점</span>
+        </div>
+        <div class="story" id="e-story"></div>
+        <div class="dsay"><img src="art/dugong.png" alt=""><span id="e-dugong"></span></div>
+        <div class="foot"><button class="btn gold" id="btn-restart" data-component="Button">처음부터 다시</button></div>
+      </div>
+    </div>
+  </section>
+
+</main>
+
+<script>
+  const stage = document.querySelector('.sh-stage');
+  const screens = [...stage.querySelectorAll('[data-screen]')];
+  const screenSelect = document.getElementById('sh-screen');
+  const stateSelect = document.getElementById('sh-state');
+  const vpBtn = document.getElementById('sh-vp');
+  const themeCtl = document.getElementById('sh-theme');
+  const themeBtns = [...themeCtl.querySelectorAll('button')];
+  let current = null;
+  let currentStates = [];
+
+  screens.forEach(s => {
+    const option = document.createElement('option');
+    option.textContent = s.dataset.title || s.dataset.screen;
+    option.value = s.dataset.screen;
+    screenSelect.append(option);
+  });
+  screenSelect.onchange = () => show(screenSelect.value);
+
+  function show(slug) {
+    current = screens.find(s => s.dataset.screen === slug) || screens[0];
+    screens.forEach(s => s.hidden = s !== current);
+    screenSelect.value = current.dataset.screen;
+    history.replaceState(null, '', '#' + current.dataset.screen);
+    buildStates();
+  }
+
+  function buildStates() {
+    const declared = (current.dataset.states || '').split(',').map(x => x.trim()).filter(Boolean);
+    currentStates = ['Default', ...declared.filter(name => name !== 'Default')];
+    stateSelect.innerHTML = '';
+    currentStates.forEach(name => {
+      const option = document.createElement('option');
+      option.textContent = name;
+      option.value = name;
+      stateSelect.append(option);
+    });
+    applyState('Default');
+  }
+
+  function applyState(name) {
+    const active = currentStates.includes(name) ? name : 'Default';
+    current.querySelectorAll('[data-when]').forEach(el => {
+      el.hidden = !el.dataset.when.split(',').map(x => x.trim()).includes(active);
+    });
+    stateSelect.value = active;
+  }
+  stateSelect.onchange = () => applyState(stateSelect.value);
+
+  window.prototypeShell = {
+    showScreen: show,
+    setState: applyState,
+    getScreen: () => current?.dataset.screen,
+    getState: () => stateSelect.value
+  };
+
+  const VPS = ['full', '390', '768'];
+  let vp = VPS.find(v => document.body.classList.contains('sh-vp-' + v)) || 'full';
+  function applyVp() {
+    VPS.forEach(v => document.body.classList.toggle('sh-vp-' + v, v === vp && v !== 'full'));
+    vpBtn.textContent = 'vp: ' + vp + ' (m)';
+    vpBtn.classList.toggle('on', vp !== 'full');
+  }
+  vpBtn.onclick = () => { vp = VPS[(VPS.indexOf(vp) + 1) % VPS.length]; applyVp(); };
+  applyVp();
+
+  const hasDark = [...document.styleSheets].some(sheet => {
+    try {
+      return [...sheet.cssRules].some(rule => (rule.selectorText || '')
+        .split(',').some(part => /\.sh-theme-dark$/.test(part.trim())));
+    } catch { return false }
+  });
+  let dark = false;
+  function applyTheme() {
+    document.documentElement.classList.toggle('sh-theme-dark', dark);
+    document.body.classList.toggle('sh-theme-dark', dark);
+    themeBtns.forEach(b => b.classList.toggle('on', (b.dataset.theme === 'dark') === dark));
+  }
+  themeCtl.hidden = !hasDark;
+  themeBtns.forEach(b => b.onclick = () => { dark = b.dataset.theme === 'dark'; applyTheme(); });
+  applyTheme();
+
+  addEventListener('keydown', e => {
+    if (/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
+    const i = screens.indexOf(current);
+    if (e.key === 'ArrowRight') show(screens[(i + 1) % screens.length].dataset.screen);
+    if (e.key === 'ArrowLeft') show(screens[(i - 1 + screens.length) % screens.length].dataset.screen);
+    if (e.key === 'm') vpBtn.click();
+    if (e.key === 't' && !themeCtl.hidden) { dark = !dark; applyTheme(); }
+  });
+
+  addEventListener('hashchange', () => show(location.hash.slice(1)));
+  show(location.hash.slice(1));
+</script>
+
+<script>
+/* ───────── game prototype logic (dummy, no persistence) ───────── */
+const $ = id => document.getElementById(id);
+/* ---- scene layers: background + character + dugong + effects ---- */
+const SCENES = {};
+document.querySelectorAll('[data-scene]').forEach(el => {
+  el.innerHTML = `<div class="canvas"><img class="bg" alt="">
+    <div class="ch"><img alt="연구원"><div class="fx"><i class="dark l"></i><i class="dark r"></i><i class="blush"></i><i class="sweat"></i><i class="gloom"></i>
+      <b class="mark">?</b><b class="bulb">💡</b><b class="spark a">✨</b><b class="spark b">✨</b><b class="spark c">✨</b></div></div>
+    <div class="dgf"><img src="art/dugong.png" alt="듀공 조력자"></div><b class="zzz" hidden>Z z z</b></div>
+    <div class="scene-tag" hidden></div>`;
+  SCENES[el.dataset.scene] = { el, bg: el.querySelector('.bg'), ch: el.querySelector('.ch'), chImg: el.querySelector('.ch > img'),
+    dg: el.querySelector('.dgf'), zzz: el.querySelector('.zzz'), tag: el.querySelector('.scene-tag') };
+});
+/* what each situation shows */
+const LOOK = {
+  idle:      { bg: 'coding',  ch: 'basic' },
+  happy:     { bg: 'coding',  ch: 'done',     fx: 'spark' },
+  tired:     { bg: 'coding',  ch: 'thinking', fx: 'dark sweat' },
+  exhausted: { bg: 'coding',  ch: 'thinking', fx: 'dark sweat gloom' },
+  code:      { bg: 'coding',  ch: 'basic' },
+  bug1:      { bg: 'bug',     ch: 'thinking', fx: 'mark' },
+  bug2:      { bg: 'bug',     ch: 'done',     fx: 'bulb spark' },
+  meet:      { bg: 'call',    ch: 'call' },
+  team:      { bg: 'meeting', ch: 'meeting',  stand: true, dg: 'team' },
+  rest:      { bg: 'break',   ch: null,       dg: 'rest', zzz: true },
+};
+function setLook(where, key, extraFx = '', tag = '') {
+  const S = SCENES[where], L = LOOK[key];
+  S.bg.src = `art/bg-${L.bg}.jpg`;
+  S.ch.hidden = !L.ch;
+  if (L.ch) {
+    const src = `art/ch-${L.ch}.png`;
+    if (!S.chImg.src.endsWith(src)) { S.chImg.src = src; S.ch.classList.remove('pop'); void S.ch.offsetWidth; S.ch.classList.add('pop'); }
+    S.ch.classList.toggle('stand', !!L.stand);
+    let fx = ((L.fx || '') + ' ' + extraFx).trim();
+    if (L.ch !== 'thinking') fx = fx.replace('dark', '');   /* dark circles are placed for the thinking pose only */
+    S.ch.dataset.fx = fx;
+  }
+  S.dg.className = 'dgf ' + (L.dg || '');
+  S.zzz.hidden = !L.zzz;
+  S.tag.hidden = !tag; S.tag.textContent = tag;
+}
+const STATS = [
+  ['tech', '기술력', '💻', '#7a6ad8', '#b8acf8'], ['prob', '문제해결력', '💡', '#e0a83a', '#ffe0a0'],
+  ['comm', '소통력', '💬', '#5a9ad8', '#a8d4ff'], ['collab', '협업력', '🤝', '#4aa86a', '#a8e8b8'],
+  ['hp', '체력', '💗', '#e06a8a', '#ffb8c8'], ['st', '스트레스', '🌀', '#8a8aa0', '#c8c8d8'],
+];
+const NAME = Object.fromEntries(STATS.map(([k, n]) => [k, n]));
+const ACTS = {
+  code: { name: '코딩 집중',   ico: '⌨️', weeks: 1, gain: { tech: 12, prob: 5 }, cost: { hp: -8, st: 8 },  verb: '코딩에 집중했다', tone: 't-nv',
+          scene: ['sc-code', '💻', '⌨️', '☕'] },
+  bug:  { name: '버그 해결',   ico: '🐛', weeks: 1, gain: { tech: 5, prob: 12 }, cost: { hp: -10, st: 12 }, verb: '버그를 붙잡고 씨름했다', tone: 't-lv',
+          scene: ['sc-bug', '🐛', '🔍', '💡'] },
+  meet: { name: '고객사 미팅', ico: '🎧', weeks: 1, gain: { prob: 3, comm: 12, collab: 3 }, cost: { hp: -5, st: 8 }, verb: '고객사와 화상회의를 했다', tone: '',
+          scene: ['sc-meet', '🎧', '📞', '🙇'] },
+  team: { name: '팀 프로젝트', ico: '📋', weeks: 1, gain: { tech: 3, prob: 3, comm: 5, collab: 12 }, cost: { hp: -6, st: 5 }, verb: '화이트보드 앞에서 팀 프로젝트를 했다', tone: 't-lv',
+          scene: ['sc-team', '📋', '🖍️', '🤝'] },
+  rest: { name: '휴식',        ico: '☕', weeks: 2, gain: {}, cost: { hp: 20, st: -15 }, verb: '커피 마시고 낮잠 자며 푹 쉬었다', tone: '',
+          scene: ['sc-rest', '😴', '☕', '🌙'] },
+};
+const ITEMS = [
+  { id: 'kbd',    ico: '⌨️', name: '기계식 키보드', price: 30,  eff: { tech: 3 } },
+  { id: 'laptop', ico: '💻', name: '개발용 노트북', price: 200, eff: { tech: 8 } },
+  { id: 'coffee', ico: '☕', name: '커피 머신',     price: 50,  eff: { st: -5 } },
+  { id: 'cloth',  ico: '👕', name: '새 옷',         price: 40,  eff: { comm: 3 } },
+  { id: 'massage',ico: '💆', name: '마사지 이용권', price: 20,  eff: { hp: 8 } },
+  { id: 'chair',  ico: '🪑', name: '게이밍 의자',   price: 100, eff: { hp: 5, st: -5 } },
+];
+const WEEK_LINES = {
+  code: ['키보드 소리가 경쾌했듀공!', '오늘 커밋은 깔끔했듀공.', '리뷰어가 LGTM을 줬듀공!'],
+  bug: ['재현 안 되는 버그가 제일 무섭듀공…', '드디어 원인을 찾았듀공! 전구가 반짝!', '로그 한 줄이 범인이었듀공.'],
+  meet: ['"마이크 꺼져 있어요"는 이번에도 나왔듀공.', '고객사가 만족한 눈치듀공!', '회의록 정리까지 완벽했듀공.'],
+  team: ['화이트보드가 꽉 찼듀공!', '팀 분위기가 좋아졌듀공.', '역할 분담이 착착 맞았듀공.'],
+  rest: ['푹 쉬었더니 얼굴이 밝아졌듀공!', '역시 휴식도 실력이듀공.'],
+};
+const QUOTES = {
+  normal: '오늘도, 조금 더 나은 내가 되는 중이야.',
+  happy: '좋아, 이 기세로 가 보자!',
+  tired: '조금… 피곤한 것 같아.',
+  exhausted: '머리가 하얘… 잠깐만 쉬고 싶다.',
+};
+
+let G;
+function newGame() {
+  G = { month: 1, money: 100, s: { tech: 10, prob: 10, comm: 10, collab: 10, hp: 70, st: 20 },
+        own: {}, slots: [], phase: 'payday', runIdx: 0, runList: [], shopOpen: true, cur: -1, done: 0 };
+}
+const clamp = v => Math.max(0, Math.min(100, v));
+const won = v => v.toLocaleString('ko-KR') + '만 원';
+function tier(hp) { return hp >= 51 ? ['normal', '정상', 1] : hp >= 21 ? ['tired', '피곤', .8] : ['exhausted', '탈진', .5]; }
+function fmtEff(eff) { return Object.entries(eff).map(([k, v]) => `${NAME[k]} ${v > 0 ? '+' : ''}${v}`).join(', '); }
+function mood(m) {
+  const mm = m || tier(G.s.hp)[0];
+  setLook('play', mm === 'normal' ? 'idle' : mm); $('q-text').textContent = QUOTES[mm];
+}
+function wiggle() { const d = SCENES.play.dg; d.classList.remove('wiggle'); void d.offsetWidth; d.classList.add('wiggle'); }
+let bugTimer;
+function say(text) { $('m-text').innerHTML = text; }
+
+/* ---- HUD ---- */
+function renderStats(deltas = {}) {
+  $('stat-rows').innerHTML = STATS.map(([k, n, ic, c, c2]) => {
+    const d = deltas[k];
+    const dcls = d ? (((k === 'st') ? d < 0 : d > 0) ? 'up' : 'down') : '';
+    return `<div class="stat"><span class="ic">${ic}</span><span class="lbl">${n}</span>
+      <span class="bar"><i style="width:${G.s[k]}%;background:linear-gradient(90deg, ${c}, ${c2})"></i></span>
+      <span class="val">${G.s[k]}</span>
+      <span class="delta ${dcls} ${d ? 'show' : ''}">${d ? (d > 0 ? '+' : '') + d : ''}</span></div>`;
+  }).join('');
+  const [cls, label, m] = tier(G.s.hp);
+  $('d-cond').className = cls; $('d-cond').textContent = `${label} · 효율 ${m * 100}%`;
+  $('d-money').textContent = won(G.money);
+  $('d-month').textContent = G.month;
+  syncPreset();
+}
+function renderStrip() {
+  const cells = []; G.slots.forEach(k => { cells.push(k); if (ACTS[k].weeks === 2) cells.push('cont'); });
+  $('strip').innerHTML = [0, 1, 2, 3].map(i => {
+    const c = cells[i];
+    const st = i < G.done ? 'done' : i === G.cur ? 'now' : c ? 'set' : '';
+    const label = !c ? `${i + 1}주 · 비어 있음` : c === 'cont' ? `${i + 1}주 · ☕ 휴식` : `${i + 1}주 · ${ACTS[c].ico} ${ACTS[c].name}`;
+    return (i ? '<span class="star">✦</span>' : '') + `<span class="wk ${st}"><span class="moon"></span>${label}</span>`;
+  }).join('');
+}
+function panel(title, tools, cols, html) {
+  $('a-title').textContent = title;
+  $('a-tools').innerHTML = tools;
+  $('a-grid').style.gridTemplateColumns = cols;
+  $('a-grid').innerHTML = html;
+}
+const tile = (attrs, tone, ic, label, small, disabled) =>
+  `<button class="tile ${tone}" ${attrs} aria-disabled="${!!disabled}" data-component="Button"><span class="ic">${ic}</span>${label}${small ? `<small>${small}</small>` : ''}</button>`;
+
+/* ---- phases ---- */
+function payday() {
+  G.phase = 'payday'; G.slots = []; G.shopOpen = true; G.cur = -1; G.done = 0; clearTimeout(bugTimer);
+  const before = G.money; G.money += 300 - 150;
+  renderStats(); renderStrip(); $('d-week').textContent = '월급날'; mood('happy'); wiggle();
+  say(`<em>${G.month}월 월급날</em>이듀공! 이번 달도 힘내 봐요.`);
+  menu(before);
+}
+function menu(before) {
+  G.phase = 'menu';
+  const money = before !== undefined
+    ? `<div class="money-line" style="grid-column:1/-1"><span>월급 <span style="color:var(--up)">+300만</span></span><span>생활비 <span style="color:var(--down)">−150만</span></span><span>보유금 ${won(before)} → ${won(G.money)}</span></div>`
+    : '';
+  panel(`${G.month}월, 무엇부터 할까요?`, '', '1fr 1fr',
+    money + tile('data-go="plan"', 't-nv', '📅', '일정 짜기', '4주를 채워요') +
+            tile('data-go="shop"', 't-lv', '🛍️', '쇼핑하기', G.shopOpen ? '월급날에만 열려요' : '이번 달은 끝났어요', !G.shopOpen));
+  $('a-grid').style.gridTemplateRows = money ? 'auto 1fr' : '1fr';
+  $('a-grid').querySelector('[data-go="plan"]').onclick = openPlan;
+  $('a-grid').querySelector('[data-go="shop"]').onclick = openShop;
+  if (before === undefined) say('이번 달은 무엇을 할까요듀공? 일정을 시작하면 이번 달 쇼핑은 끝나요.');
+}
+function openShop() {
+  if (!G.shopOpen) { say('이번 달 쇼핑은 이미 끝났듀공. 다음 월급날에 와요!'); wiggle(); return; }
+  G.phase = 'shop';
+  panel(`월급날 쇼핑 · 보유금 ${won(G.money)}`, `<button class="btn sm" id="shop-close" data-component="Button">쇼핑 마치기</button>`, 'repeat(3, 1fr)',
+    ITEMS.map(it => tile(`data-buy="${it.id}"`, '', it.ico, `${it.name}${G.own[it.id] ? ` ×${G.own[it.id]}` : ''}`,
+      `${won(it.price)} · ${fmtEff(it.eff)}`, G.money < it.price)).join(''));
+  $('a-grid').style.gridTemplateRows = '1fr 1fr';
+  $('a-grid').querySelectorAll('[data-buy]').forEach(b => b.onclick = () => buy(b.dataset.buy));
+  $('shop-close').onclick = () => menu();
+}
+function buy(id) {
+  const it = ITEMS.find(x => x.id === id);
+  if (G.money < it.price) { say(`돈이 모자라듀공… <em>${it.name}</em>은(는) ${won(it.price)}이에요.`); wiggle(); return; }
+  G.money -= it.price; G.own[id] = (G.own[id] || 0) + 1;
+  const d = {}; Object.entries(it.eff).forEach(([k, v]) => { const b = G.s[k]; G.s[k] = clamp(b + v); d[k] = G.s[k] - b; });
+  renderStats(d); mood('happy');
+  say(`<em>${it.name}</em> 샀듀공! ${it.ico} ${fmtEff(it.eff)}`);
+  openShop();
+}
+function filled() { return G.slots.reduce((n, k) => n + ACTS[k].weeks, 0); }
+function openPlan() { G.phase = 'plan'; mood(); renderPlan(); say('4주를 채워 주세듀공. 휴식은 연속 2주가 필요해요.'); }
+function renderPlan() {
+  const left = 4 - filled();
+  panel(left ? `이번 달 일정을 골라요 · ${left}주 남음` : '4주를 다 채웠어요!',
+    `<button class="btn sm" id="plan-undo" data-component="Button" aria-disabled="${!G.slots.length}">하나 지우기</button>` +
+    `<button class="btn sm gold" id="plan-run" data-component="Button" aria-disabled="${left !== 0}">시작 ▶</button>`,
+    'repeat(5, 1fr)',
+    Object.entries(ACTS).map(([k, a]) => tile(`data-act="${k}"`, a.tone, a.ico, a.name,
+      `${a.weeks}주 · ${fmtEff(a.gain) || fmtEff(a.cost)}`, left === 0 || a.weeks > left)).join(''));
+  $('a-grid').style.gridTemplateRows = '1fr';
+  $('a-grid').querySelectorAll('[data-act]').forEach(b => b.onclick = () => addAct(b.dataset.act));
+  $('plan-undo').onclick = () => { if (G.slots.length) { G.slots.pop(); renderPlan(); renderStrip(); say(`하나 지웠듀공. 앞으로 ${4 - filled()}주 남았어요.`); } };
+  $('plan-run').onclick = runMonth;
+  renderStrip();
+}
+function addAct(k) {
+  const left = 4 - filled();
+  if (left === 0) { say('4주가 다 찼듀공! 바꾸려면 하나 지우세요.'); wiggle(); return; }
+  if (ACTS[k].weeks > left) { say('<em>이번 달은 1주밖에 안 남았듀공! 휴식은 2주가 필요해요.</em>'); wiggle(); return; }
+  G.slots.push(k); renderPlan();
+  const l2 = 4 - filled();
+  say(l2 ? `${ACTS[k].ico} ${ACTS[k].name} 넣었듀공. 앞으로 ${l2}주 남았어요.` : '4주가 다 찼듀공! <em>시작 ▶</em>을 눌러 주세요.');
+}
+
+function runMonth() {
+  if (filled() !== 4) { say(`아직 ${4 - filled()}주가 비어 있듀공. 4주를 다 채워 주세요!`); wiggle(); return; }
+  G.shopOpen = false; G.phase = 'run';
+  G.runList = []; let w = 0; G.slots.forEach(k => { G.runList.push({ k, w }); w += ACTS[k].weeks; });
+  G.runIdx = 0; runStep();
+}
+function applyAct(k) {
+  const a = ACTS[k]; const [, label, m] = tier(G.s.hp); const d = {};
+  Object.entries(a.gain).forEach(([s, v]) => { const g = Math.round(v * m); const b = G.s[s]; G.s[s] = clamp(b + g); d[s] = G.s[s] - b; });
+  Object.entries(a.cost).forEach(([s, v]) => { const b = G.s[s]; G.s[s] = clamp(b + v); d[s] = G.s[s] - b; });
+  return { d, label, m };
+}
+function showActivity(k) {
+  clearTimeout(bugTimer);
+  const t = tier(G.s.hp)[0];
+  const fatigue = t === 'exhausted' ? 'sweat gloom' : t === 'tired' ? 'sweat' : '';
+  const tag = ACTS[k].ico + ' ' + ACTS[k].name;
+  if (k === 'bug') {
+    setLook('play', 'bug1', fatigue, tag);
+    bugTimer = setTimeout(() => setLook('play', 'bug2', fatigue, tag), 1300);
+  } else setLook('play', k === 'code' ? 'code' : k, k === 'rest' ? '' : fatigue, tag);
+}
+function runStep() {
+  const { k, w } = G.runList[G.runIdx]; const a = ACTS[k];
+  const { d, label, m } = applyAct(k);
+  G.cur = w; G.done = w; renderStats(d); renderStrip(); showActivity(k);
+  const t = tier(G.s.hp)[0];
+  $('q-text').textContent = QUOTES[k === 'rest' ? 'happy' : t];
+  const wkLabel = a.weeks === 2 ? `${w + 1}~${w + 2}주` : `${w + 1}주`;
+  $('d-week').textContent = wkLabel;
+  const chips = Object.entries(d).filter(([, v]) => v !== 0).map(([s, v]) => {
+    const good = s === 'st' ? v < 0 : v > 0;
+    return `<span class="chip ${good ? 'up' : 'down'}">${NAME[s]} ${v > 0 ? '+' : ''}${v}</span>`; }).join('');
+  const eff = (a.weeks === 1 && m < 1) ? `<div class="note">${label} 상태라 업무 효율 ${m * 100}%로 일했어요</div>` : '';
+  const last = G.runIdx === G.runList.length - 1;
+  panel(`${G.month}월 ${wkLabel} · ${a.ico} ${a.name}`,
+    last ? '' : `<button class="btn sm" id="skip" data-component="Button">남은 주 건너뛰기</button>`, '1fr',
+    `<div style="display:flex;flex-direction:column;gap:.5cqw;justify-content:center">
+       <div class="note">${a.weeks}주 동안 ${a.verb}</div><div class="chips">${chips}</div>${eff}
+       <div style="text-align:center"><button class="btn gold" id="next" data-component="Button">${last ? '이번 달 마무리 ▶' : '다음 주 ▶'}</button></div></div>`);
+  $('a-grid').style.gridTemplateRows = '1fr';
+  $('next').onclick = last ? monthEnd : () => { G.runIdx++; runStep(); };
+  if (!last) $('skip').onclick = skipRest;
+  if (t === 'exhausted') { say('체력이 바닥이듀공… 이대로면 일이 손에 안 잡혀요. <em>휴식</em>을 넣어 보세듀공!'); wiggle(); }
+  else if (G.s.st >= 80) { say('스트레스가 위험 수위듀공! 쉬어 가는 것도 실력이에요.'); wiggle(); }
+  else say(WEEK_LINES[k][(G.month + w) % WEEK_LINES[k].length]);
+}
+function skipRest() {
+  const total = {};
+  for (G.runIdx++; G.runIdx < G.runList.length; G.runIdx++) {
+    const { d } = applyAct(G.runList[G.runIdx].k);
+    Object.entries(d).forEach(([s, v]) => total[s] = (total[s] || 0) + v);
+  }
+  G.runIdx = G.runList.length - 1; renderStats(total); monthEnd();
+}
+function monthEnd() {
+  clearTimeout(bugTimer); G.cur = -1; G.done = 4; renderStrip(); $('d-week').textContent = '월말'; G.phase = 'monthEnd'; mood();
+  const last = G.month === 12;
+  panel(last ? '1년이 끝났어요' : `${G.month}월 마무리`, '', '1fr',
+    `<div style="display:flex;flex-direction:column;gap:.6cqw;justify-content:center;align-items:center">
+       <div class="note">${last ? '이제 진급 평가만 남았어요.' : `다음 달 월급날에 ${won(150)}이 더 들어와요.`}</div>
+       <button class="btn gold" id="next" data-component="Button">${last ? '진급 평가 받기 ▶' : `${G.month + 1}월로 ▶`}</button></div>`);
+  $('a-grid').style.gridTemplateRows = '1fr';
+  $('next').onclick = last ? toEnding : () => { G.month++; payday(); };
+  say(last ? '1년이 끝났듀공! 드디어 <em>진급 평가</em> 날이에요. 두근두근…' : `<em>${G.month}월</em>이 끝났듀공. 수고했어요, 연구원님!`);
+}
+
+/* ---- ending ---- */
+const ENDINGS = {
+  ok:   { name: '평범하지만 성공한 연구원', ok: true, mood: 'happy',
+          story: '눈에 띄는 영웅담은 없었지만, 맡은 일은 끝까지 해냈다.\n평가 면담에서 팀장님이 말했다. "1년 동안 수고 많았어요. 다음 직급에서도 잘 부탁해요."',
+          dugong: '진급 축하해요듀공! 꾸준함이 최고의 무기였듀공!' },
+  stuck:{ name: '만년 연구원', ok: false, mood: 'tired',
+          story: '바쁘게 1년을 보냈지만 평가표의 숫자는 조금 모자랐다.\n그래도 내년 이맘때엔 다를 것이다. 아마도. 아마…',
+          dugong: '괜찮아요듀공. 내년엔 일정을 조금 다르게 짜 봐요!' },
+  burn: { name: '번아웃 연구원', ok: false, mood: 'exhausted',
+          story: '12월 마지막 주, 모니터 앞에서 멍하니 커서만 바라봤다.\n진급 평가보다 먼저 필요한 건 긴 휴가였다.',
+          dugong: '연구원님!! 정신 차리세듀공!! 일단 푹 쉬어요…' },
+};
+function judge(s) {
+  const dev = Math.round((s.tech + s.prob) / 200 * 40), org = Math.round((s.comm + s.collab) / 200 * 30), tot = dev + org;
+  const key = (s.hp <= 20 || s.st >= 90) ? 'burn' : tot >= 65 ? 'ok' : 'stuck';
+  return { dev, org, tot, key };
+}
+function renderEnding(r) {
+  const e = ENDINGS[r.key];
+  $('e-name').textContent = e.name;
+  $('e-seal').textContent = e.ok ? '진급' : '보류'; $('e-seal').className = 'seal ' + (e.ok ? 'ok' : 'ng');
+  $('e-dev').textContent = `${r.dev} / 40`; $('e-org').textContent = `${r.org} / 30`; $('e-tot').textContent = `${r.tot}점`;
+  $('e-story').textContent = e.story; $('e-dugong').textContent = e.dugong; setLook('ending', e.mood === 'happy' ? 'happy' : e.mood);
+}
+function toEnding() {
+  const r = judge(G.s);
+  show('ending'); renderEnding(r);
+  prototypeShell.setState({ ok: 'Default', stuck: '만년 연구원', burn: '번아웃 연구원' }[r.key]);
+}
+
+/* ---- presets & sync ---- */
+const PRESET_PLAY = {
+  '탈진 상태': () => { newGame(); Object.assign(G, { month: 5, money: 420 }); Object.assign(G.s, { tech: 46, prob: 38, comm: 30, collab: 28, hp: 15, st: 72 }); renderStats(); renderStrip(); $('d-week').textContent = '월급날'; openPlan(); },
+  '12월': () => { newGame(); Object.assign(G, { month: 12, money: 1180 }); Object.assign(G.s, { tech: 96, prob: 92, comm: 90, collab: 88, hp: 48, st: 64 }); payday(); },
+};
+const PRESET_END = {
+  'Default':       { dev: 38, org: 27, tot: 65, key: 'ok' },
+  '만년 연구원':   { dev: 30, org: 17, tot: 47, key: 'stuck' },
+  '번아웃 연구원': { dev: 34, org: 22, tot: 56, key: 'burn' },
+};
+let syncing = false;
+function syncPreset() {
+  if (syncing || prototypeShell.getScreen() !== 'play') return;
+  const want = G.month === 12 ? '12월' : tier(G.s.hp)[0] === 'exhausted' ? '탈진 상태' : 'Default';
+  if (prototypeShell.getState() !== want) prototypeShell.setState(want);
+}
+stateSelect.addEventListener('change', () => {
+  const scr = prototypeShell.getScreen(), st = stateSelect.value;
+  syncing = true;
+  if (scr === 'play') { if (st === 'Default') { newGame(); payday(); } else PRESET_PLAY[st](); }
+  if (scr === 'ending') renderEnding(PRESET_END[st]);
+  syncing = false;
+});
+
+/* ---- wiring ---- */
+$('btn-start').onclick = () => { newGame(); show('play'); payday(); };
+$('btn-restart').onclick = () => { newGame(); show('title'); };
+screenSelect.addEventListener('change', () => { if (prototypeShell.getScreen() === 'play') { newGame(); payday(); } });
+
+setLook('title', 'happy'); newGame(); renderEnding(PRESET_END['Default']);
+if (prototypeShell.getScreen() === 'play') payday(); else { renderStats(); renderStrip(); }
+</script>
