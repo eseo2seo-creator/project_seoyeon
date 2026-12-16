@@ -48,6 +48,8 @@ export interface Activity {
   gain: StatDelta;
   /** hp, stress and the stat the activity neglects, applied as-is */
   cost: StatDelta;
+  /** money it costs, in 만 원 */
+  price?: number;
   verb: string;
 }
 
@@ -91,7 +93,8 @@ export const ACTIVITIES: Record<ActivityKey, Activity> = {
     icon: "☕",
     weeks: 2,
     gain: { charm: 4 },
-    cost: { hp: 20, st: -15, tech: -3 },
+    cost: { hp: 20, st: -20, tech: -3 },
+    price: 20,
     verb: "커피 마시고 낮잠 자며 푹 쉬었다",
   },
 };
@@ -151,7 +154,7 @@ export const GROWING: StatKey[] = ["tech", "prob", "comm", "collab", "charm"];
 export type EndingKey = "legend" | "leader" | "success" | "stuck" | "ownPath" | "rich";
 
 /** savings at the year's end for the rich ending (a no-spend year ends at 1,900) */
-export const RICH_MONEY = 1500;
+export const RICH_MONEY = 1700;
 
 /** stress at which the researcher looks tired and 듀공 suggests a rest */
 export const TIRED_STRESS = 50;
@@ -180,7 +183,8 @@ export interface Contest {
   cost: StatDelta;
   /** best first; the last one has min 0 */
   /** points: promotion bonus (설계서 10.1, up to 15) */
-  tiers: { min: number; label: string; points: number; effect: StatDelta }[];
+  /** prize: money won, in 만 원 */
+  tiers: { min: number; label: string; points: number; effect: StatDelta; prize?: number }[];
 }
 
 export interface EventChoice {
@@ -215,8 +219,8 @@ const hackathon = (stat: StatKey): Contest => ({
   stat,
   cost: { hp: -10 },
   tiers: [
-    { min: 70, label: "대상", points: 15, effect: { [stat]: 10, st: -10 } },
-    { min: 40, label: "우수상", points: 10, effect: { [stat]: 6 } },
+    { min: 60, label: "대상", points: 15, effect: { [stat]: 10, st: -10 }, prize: 100 },
+    { min: 35, label: "우수상", points: 10, effect: { [stat]: 6 }, prize: 50 },
     { min: 0, label: "참가상", points: 3, effect: { [stat]: 3, st: 5 } },
   ],
 });

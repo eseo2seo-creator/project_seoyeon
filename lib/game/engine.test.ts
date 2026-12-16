@@ -229,12 +229,29 @@ describe("활동 결과", () => {
     expect(runWeek(withStats(started(), { hp }), "code").results[0].tier).toBe(tier);
   });
 
-  test("휴식은 2주 한 번의 결과로 매력 +4, 기술력 −3, 체력 +20, 스트레스 −15를 적용한다", () => {
+  test("휴식은 보유금 20만 원이 들고, 돈이 모자라면 있는 만큼만 쓴다", () => {
+    const s = runWeek(started(), "rest");
+    expect(s.money).toBe(230);
+    expect(s.results[0].money).toBe(-20);
+
+    const broke = runWeek({ ...started(), money: 10 }, "rest");
+    expect(broke.money).toBe(0);
+    expect(broke.results[0].money).toBe(-10);
+    expect(broke.results[0].delta).toMatchObject({ hp: 20, st: -20 });
+  });
+
+  test("휴식이 아닌 활동은 돈이 들지 않는다", () => {
+    const s = runWeek(started(), "code");
+    expect(s.money).toBe(250);
+    expect(s.results[0].money).toBeUndefined();
+  });
+
+  test("휴식은 2주 한 번의 결과로 매력 +4, 기술력 −3, 체력 +20, 스트레스 −20을 적용한다", () => {
     const s = runWeek(started(), "rest");
 
     expect(s.results).toHaveLength(1);
-    expect(s.results[0].delta).toEqual({ charm: 4, tech: -3, hp: 20, st: -15 });
-    expect(s.stats).toMatchObject({ hp: 90, st: 5 });
+    expect(s.results[0].delta).toEqual({ charm: 4, tech: -3, hp: 20, st: -20 });
+    expect(s.stats).toMatchObject({ hp: 90, st: 0 });
   });
 
   test("능력치는 0보다 작아지거나 100보다 커지지 않는다", () => {
@@ -275,7 +292,7 @@ describe("활동 결과", () => {
     s = apply(s, { type: "nextWeek" });
     expect(s.month).toBe(2);
     expect(s.phase).toBe("menu");
-    expect(s.payday).toEqual({ before: 250, after: 400 });
+    expect(s.payday).toEqual({ before: 230, after: 380 }); // the rest cost 20
   });
 
   test("남은 주 건너뛰기는 남은 활동을 모두 순서대로 적용하고 다음 달로 넘어간다", () => {
@@ -296,10 +313,13 @@ describe("활동 결과", () => {
 describe("진급 평가와 엔딩", () => {
   const stats = (s: Partial<Stats>): Stats => ({ tech: 50, prob: 50, comm: 50, collab: 50, charm: 10, hp: 60, st: 30, ...s });
 
-  test("매력 70 이상이면 점수와 상관없이 나만의 길을 찾은 연구원이다", () => {
+  test("매력이 70 이상이고 업무 능력치 중 하나가 0이면 점수와 상관없이 나만의 길을 찾은 연구원이다", () => {
     const top = stats({ tech: 100, prob: 100, comm: 100, collab: 100 });
-    expect(judge({ ...top, charm: 70 }, { hackathon: 15, exam: 15 }).ending).toBe("ownPath");
-    expect(judge({ ...top, charm: 69 }, { hackathon: 15, exam: 15 }).ending).not.toBe("ownPath");
+    const bonus = { hackathon: 15, exam: 15 };
+    expect(judge({ ...top, charm: 70, collab: 0 }, bonus).ending).toBe("ownPath");
+    expect(judge({ ...top, charm: 70, tech: 0 }, bonus).ending).toBe("ownPath");
+    expect(judge({ ...top, charm: 70 }, bonus).ending).not.toBe("ownPath");
+    expect(judge({ ...top, charm: 69, collab: 0 }, bonus).ending).not.toBe("ownPath");
   });
 
   test("총점은 개발 40 + 조직 30 + 해커톤 15 + 시험 15의 100점 만점이다", () => {
@@ -339,14 +359,14 @@ describe("진급 평가와 엔딩", () => {
     });
   });
 
-  test("연말에 1500만 원 이상 모았으면 다른 조건과 상관없이 투자에 성공한 부자 엔딩이다", () => {
-    const top = stats({ tech: 100, prob: 100, comm: 100, collab: 100, charm: 90 });
+  test("연말에 1700만 원 이상 모았으면 다른 조건과 상관없이 투자에 성공한 부자 엔딩이다", () => {
+    const top = stats({ tech: 100, prob: 100, comm: 100, collab: 0, charm: 90 });
     const bonus = { hackathon: 15, exam: 15 };
-    expect(judge(top, bonus, 1500).ending).toBe("rich");
-    expect(judge(top, bonus, 1499).ending).not.toBe("rich");
+    expect(judge(top, bonus, 1700).ending).toBe("rich");
+    expect(judge(top, bonus, 1699).ending).not.toBe("rich");
   });
 
-  test("1년 동안 400만 원까지는 써도 12월에 부자 엔딩이고, 그보다 많이 쓰면 아니다", () => {
+  test("12월 보유금이 1700만 원 이상이면 부자 엔딩이고, 쇼핑으로 그 아래가 되면 아니다", () => {
     // a month's purchases, then the month played out
     const month = (s: GameState, items: ("laptop" | "chair")[]) =>
       finishMonth(apply(s, { type: "openShop" }, { type: "openMart" }, ...items.map((item) => ({ type: "buy", item }) as const), { type: "closeMart" }, { type: "closeShop" }));
@@ -357,12 +377,13 @@ describe("진급 평가와 엔딩", () => {
     };
 
     expect(year([]).ending?.ending).toBe("rich");
-    const spent400 = year([["laptop"], ["laptop"]]);
-    expect(spent400.money).toBe(1500);
-    expect(spent400.ending?.ending).toBe("rich");
-    const spent500 = year([["laptop"], ["laptop"], ["chair"]]);
-    expect(spent500.money).toBe(1400);
-    expect(spent500.ending?.ending).not.toBe("rich");
+    const spent200 = year([["laptop"]]);
+    // salary 1900 + June hackathon 우수상 50 − spending
+    expect(spent200.money).toBe(1750);
+    expect(spent200.ending?.ending).toBe("rich");
+    const spent300 = year([["laptop"], ["chair"]]);
+    expect(spent300.money).toBe(1650);
+    expect(spent300.ending?.ending).not.toBe("rich");
   });
 
   test("체력과 스트레스는 엔딩을 바꾸지 않는다", () => {
@@ -619,7 +640,7 @@ describe("월별 이벤트", () => {
     expect(s.event).toMatchObject({ id });
   });
 
-  test("해커톤은 고른 주제의 능력치가 70 이상이면 대상, 40 미만이면 참가상이다", () => {
+  test("해커톤은 고른 주제의 능력치가 60 이상이면 대상, 35 이상이면 우수상, 그 아래는 참가상이다", () => {
     const at = (tech: number) =>
       apply(
         plan(atMonth(6, { tech, st: 50 }), ["rest", "rest"]),
@@ -628,9 +649,29 @@ describe("월별 이벤트", () => {
         { type: "pickEvent", choice: 0 }
       );
 
-    expect(at(80).event).toMatchObject({ outcome: "대상", delta: { tech: 10, hp: -10, st: -10 } });
-    expect(at(50).event).toMatchObject({ outcome: "우수상", delta: { tech: 6, hp: -10 } });
-    expect(at(20).event).toMatchObject({ outcome: "참가상", delta: { tech: 3, hp: -10, st: 5 } });
+    // two rests take 기술력 −6 before the event: 66 → 60, 41 → 35, 40 → 34
+    expect(at(66).event).toMatchObject({ outcome: "대상", delta: { tech: 10, hp: -10, st: -10 } });
+    expect(at(41).event).toMatchObject({ outcome: "우수상", delta: { tech: 6, hp: -10 } });
+    expect(at(40).event).toMatchObject({ outcome: "참가상", delta: { tech: 3, hp: -10, st: 5 } });
+  });
+
+  test("해커톤 대상은 상금 100만 원, 우수상은 50만 원을 보유금에 더하고 참가상은 상금이 없다", () => {
+    const at = (tech: number) => {
+      const before = apply(plan(atMonth(6, { tech, st: 50 }), ["rest", "rest"]), { type: "run" }, { type: "skipRest" });
+      const after = apply(before, { type: "pickEvent", choice: 0 });
+      return { gained: after.money - before.money, prize: after.event?.money };
+    };
+
+    expect(at(66)).toEqual({ gained: 100, prize: 100 });
+    expect(at(41)).toEqual({ gained: 50, prize: 50 });
+    expect(at(40)).toEqual({ gained: 0, prize: undefined });
+  });
+
+  test("시험은 결과와 상관없이 상금이 없다", () => {
+    const before = apply(plan(atMonth(11, { tech: 80 }), ["rest", "rest"]), { type: "run" }, { type: "skipRest" });
+    const after = apply(before, { type: "pickEvent", choice: 0 });
+    expect(after.event?.outcome).toBe("우수");
+    expect(after.money).toBe(before.money);
   });
 
   test("해커톤과 시험 결과는 진급 가산점으로 남는다", () => {
