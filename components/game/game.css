@@ -350,7 +350,7 @@
   & .game.quake { animation: em-quake .9s ease both }
 
   /* ending: the art fills the screen, the story plays in a dialogue box below */
-  & .end-plate { left: 50%; translate: -50% 0; top: 14%; z-index: 5; padding: .9cqw 5.6cqw .9cqw 2.8cqw; font-family: var(--font-title); font-size: 2.8cqw; font-weight: 900; color: var(--nv-1); white-space: nowrap }
+  & .end-plate { left: 6%; top: 14%; z-index: 5; padding: .9cqw 5.6cqw .9cqw 2.8cqw; font-family: var(--font-title); font-size: 2.8cqw; font-weight: 900; color: var(--nv-1); white-space: nowrap }
   & .end-plate .seal { right: -3.6cqw; top: -2.8cqw; width: 7.6cqw; font-size: 2.2cqw }
   & .dlg.end-dlg { left: 6%; right: 6%; width: auto; top: auto; bottom: 3.5%; height: auto; min-height: 19%; cursor: pointer; text-align: left; font-family: inherit }
   & .end-dlg .body { padding: 1.6cqw 2.2cqw .8cqw }
