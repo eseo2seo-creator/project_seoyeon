@@ -350,8 +350,8 @@
   & .game.quake { animation: em-quake .9s ease both }
 
   /* ending: the art fills the screen, the story plays in a dialogue box below */
-  & .end-plate { left: 50%; translate: -50% 0; top: 14%; z-index: 5; padding: .7cqw 3.4cqw .7cqw 2cqw; font-family: var(--font-title); font-size: 1.6cqw; font-weight: 900; color: var(--nv-1); white-space: nowrap }
-  & .end-plate .seal { right: -2.2cqw; top: -1.6cqw; width: 4.6cqw; font-size: 1.05cqw }
+  & .end-plate { left: 50%; translate: -50% 0; top: 14%; z-index: 5; padding: .9cqw 5.6cqw .9cqw 2.8cqw; font-family: var(--font-title); font-size: 2.8cqw; font-weight: 900; color: var(--nv-1); white-space: nowrap }
+  & .end-plate .seal { right: -3.6cqw; top: -2.8cqw; width: 7.6cqw; font-size: 2.2cqw }
   & .dlg.end-dlg { left: 6%; right: 6%; width: auto; top: auto; bottom: 3.5%; height: auto; min-height: 19%; cursor: pointer; text-align: left; font-family: inherit }
   & .end-dlg .body { padding: 1.6cqw 2.2cqw .8cqw }
   & .end-dlg .text { font-size: 1.8em }
@@ -361,11 +361,15 @@
   & .seal {
     position: absolute; right: -1.5cqw; top: -1.5cqw; width: 7cqw; aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center;
     font-family: var(--font-title); font-weight: 900; font-size: 1.15em; color: #fff; transform: rotate(-12deg);
-    box-shadow: inset 0 0 0 .35cqw rgba(255, 255, 255, .35), 0 .3cqw .5cqw rgba(0, 0, 0, .3);
+    letter-spacing: .06em; white-space: nowrap; text-shadow: 0 .12cqw 0 rgba(0, 0, 0, .55), 0 0 .5cqw rgba(0, 0, 0, .35);
+    border: .3cqw solid var(--gold-hi);
+    box-shadow: 0 0 0 .2cqw var(--nv-1), inset 0 .3cqw .6cqw rgba(255, 255, 255, .25), inset 0 -.4cqw .8cqw rgba(0, 0, 0, .3), 0 .5cqw 1cqw rgba(0, 0, 0, .45);
     animation: em-stamp .5s ease-out .3s both;
   }
-  & .seal.ok { background: radial-gradient(circle, #c9485c 0 60%, #a02a3e 61%) }
-  & .seal.ng { background: radial-gradient(circle, #6a6890 0 60%, #4a4870 61%) }
+  /* a dashed inner ring, like the rim of a carved stamp */
+  & .seal::before { content: ""; position: absolute; inset: .5cqw; border-radius: 50%; border: .15cqw dashed rgba(255, 255, 255, .75) }
+  & .seal.ok { background: radial-gradient(circle at 35% 30%, #ec6474, #c0283e 55%, #8a1428) }
+  & .seal.ng { background: radial-gradient(circle at 35% 30%, #5a62a8, #2c3272 55%, #181c4a) }
 }
 
 @keyframes em-chpop { from { transform: translateY(3%); opacity: .2 } to { transform: none; opacity: 1 } }
