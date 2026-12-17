@@ -88,12 +88,12 @@ describe("엔딩과 안내 대사의 조사", () => {
   });
 
   test("돈이 모자란 아이템 이름 뒤에는 받침에 맞는 '은/는'이 하나만 붙는다", () => {
-    const poor = (item: "laptop" | "chair"): GameState => ({
+    const poor = (item: "laptop" | "kbd"): GameState => ({
       ...gameReducer(createGame(), { type: "start" }),
       notice: { type: "insufficientFunds", item },
     });
-    expect(dugongLine(poor("laptop")).text).toContain("*개발용 노트북*은 200만 원");
-    expect(dugongLine(poor("chair")).text).toContain("*게이밍 의자*는 100만 원");
+    expect(dugongLine(poor("laptop")).text).toContain("*개발용 노트북*은 150만 원");
+    expect(dugongLine(poor("kbd")).text).toContain("*기계식 키보드*는 30만 원");
   });
 });
 
