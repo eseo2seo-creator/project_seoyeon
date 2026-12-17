@@ -247,13 +247,19 @@ function grown(stats: Stats, change: StatDelta, rate = 1): StatDelta {
   return out;
 }
 
+/** Stress gained scales with hp: ×1.3 at hp 0, ×1 at hp 50, ×0.7 at hp 100. Relief is untouched. */
+function stressed(change: StatDelta, hp: number): StatDelta {
+  if (!change.st || change.st <= 0) return change;
+  return { ...change, st: Math.round((change.st * (650 - 3 * hp)) / 500) };
+}
+
 /** 4.1: rate from hp at the start, scales positive work-stat gains only. */
 function applyActivity(stats: Stats, activity: ActivityKey, startWeek: number) {
   const a = ACTIVITIES[activity];
   const tier = tierOf(stats.hp);
   const rate = TIER_INFO[tier].rate;
   const gained = addStats(stats, grown(stats, a.gain, rate));
-  const paid = addStats(gained.stats, a.cost);
+  const paid = addStats(gained.stats, stressed(a.cost, stats.hp));
   const result: WeekResult = {
     activity,
     weeks: a.weeks,
@@ -538,7 +544,7 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
         if (state.event.id === "hackathon" || state.event.id === "exam")
           bonus = { ...bonus, [state.event.id]: tier.points };
       }
-      const { stats, delta } = addStats(state.stats, change);
+      const { stats, delta } = addStats(state.stats, stressed(change, state.stats.hp));
       return notify(
         withDelta(
           {

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import type { ActivityKey, Stats } from "./data";
+import type { ActivityKey, ItemId, Stats } from "./data";
 import {
   createGame,
   gameReducer,
@@ -79,6 +79,19 @@ describe("쇼핑", () => {
     expect(s.notice).toEqual({ type: "bought", item: "kbd" });
   });
 
+  test.each([
+    ["kbd", 30, { tech: 13 }],
+    ["laptop", 150, { tech: 12, prob: 12 }],
+    ["coffee", 20, { st: 17, collab: 12 }],
+    ["headset", 30, { comm: 13 }],
+    ["massage", 250, { st: 10 }],
+  ] as const)("엘지마트 %s는 %i만 원이고 사면 능력치가 %o가 된다", (item, price, after) => {
+    const s = apply({ ...started(), money: 1000 }, { type: "openShop" }, { type: "openMart" }, { type: "buy", item });
+
+    expect(s.money).toBe(1000 - price);
+    expect(s.stats).toEqual({ tech: 10, prob: 10, comm: 10, collab: 10, charm: 10, hp: 70, st: 20, ...after });
+  });
+
   test("같은 아이템을 여러 번 살 수 있다", () => {
     const s = apply(
       started(),
@@ -145,14 +158,14 @@ describe("쇼핑", () => {
   test("엘지마트 소모품은 종류와 상관없이 한 달에 3개까지만 산다", () => {
     const mart = apply({ ...started(), money: 1000 }, { type: "openShop" }, { type: "openMart" });
     const three = apply(mart, { type: "buy", item: "kbd" }, { type: "buy", item: "coffee" }, { type: "buy", item: "kbd" });
-    const fourth = apply(three, { type: "buy", item: "chair" });
+    const fourth = apply(three, { type: "buy", item: "headset" });
 
     expect(fourth.money).toBe(three.money);
     expect(fourth.stats).toEqual(three.stats);
     expect(fourth.notice).toEqual({ type: "itemLimit" });
 
-    const nextMonth = apply(finishMonth(apply(fourth, { type: "closeMart" }, { type: "closeShop" })), { type: "openShop" }, { type: "openMart" }, { type: "buy", item: "chair" });
-    expect(nextMonth.owned.chair).toBe(1);
+    const nextMonth = apply(finishMonth(apply(fourth, { type: "closeMart" }, { type: "closeShop" })), { type: "openShop" }, { type: "openMart" }, { type: "buy", item: "headset" });
+    expect(nextMonth.owned.headset).toBe(1);
   });
 });
 
@@ -197,28 +210,46 @@ describe("일정 짜기", () => {
 describe("활동 결과", () => {
   // the user asked for symmetric activities: main +12, partner +5, the opposite stat −3
   test.each([
-    ["meet", { comm: 12, collab: 5, tech: -3, hp: -5, st: 8 }],
-    ["team", { collab: 12, comm: 5, prob: -3, hp: -6, st: 8 }],
+    // stress +8 at hp 70 is ×0.88 → 7
+    ["meet", { comm: 12, collab: 5, tech: -3, hp: -5, st: 7 }],
+    ["team", { collab: 12, comm: 5, prob: -3, hp: -6, st: 7 }],
   ] as const)("체력 70에서 %s를 하면 주력 +12, 짝 능력치 +5, 반대쪽 −3이다", (activity, delta) => {
     const s = apply(plan(started(), [activity, "rest", "code"]), { type: "run" });
     expect(s.results[0].delta).toEqual(delta);
   });
 
-  test("체력 70에서 코딩 집중을 하면 기술력 +12, 문제해결력 +5, 체력 −8, 스트레스 +8", () => {
+  test("체력 70에서 코딩 집중을 하면 기술력 +12, 문제해결력 +5, 체력 −8, 스트레스 +7", () => {
     const s = runWeek(started(), "code");
     const week = s.results[0];
 
     expect(s.phase).toBe("run");
-    expect(week.delta).toEqual({ tech: 12, prob: 5, hp: -8, st: 8, comm: -3 });
+    expect(week.delta).toEqual({ tech: 12, prob: 5, hp: -8, st: 7, comm: -3 });
     expect(week.rate).toBe(1);
-    expect(s.stats).toMatchObject({ tech: 22, prob: 15, comm: 7, hp: 62, st: 28 });
+    expect(s.stats).toMatchObject({ tech: 22, prob: 15, comm: 7, hp: 62, st: 27 });
+  });
+
+  test.each([
+    [100, "code", 6],
+    [50, "code", 8],
+    [0, "code", 10],
+    [100, "bug", 8],
+    [0, "bug", 16],
+  ] as const)("체력 %i에서 %s를 하면 스트레스가 %i 오른다: 체력이 높을수록 덜 받는다", (hp, activity, st) => {
+    const week = runWeek(withStats(started(), { hp }), activity).results[0];
+    expect(week.delta.st).toBe(st);
+  });
+
+  test("스트레스가 줄어드는 효과는 체력과 상관없이 그대로다", () => {
+    const week = runWeek(withStats(started(), { hp: 10, st: 50 }), "rest").results[0];
+    expect(week.delta.st).toBe(-20);
   });
 
   test("체력 15에서 코딩 집중을 하면 효율 50%로 기술력 +6, 문제해결력 +3", () => {
     const s = runWeek(withStats(started(), { hp: 15 }), "code");
     const week = s.results[0];
 
-    expect(week.delta).toEqual({ tech: 6, prob: 3, hp: -8, st: 8, comm: -3 });
+    // stress +8 at hp 15 is ×1.21 → 10
+    expect(week.delta).toEqual({ tech: 6, prob: 3, hp: -8, st: 10, comm: -3 });
     expect(week.tier).toBe("exhausted");
     expect(week.rate).toBe(0.5);
   });
@@ -277,12 +308,12 @@ describe("활동 결과", () => {
     expect(rested.stats).toMatchObject({ hp: 100, st: 0 });
 
     const shopped = apply(
-      withStats(started(), { hp: 98 }),
+      withStats(started(), { st: 5 }),
       { type: "openShop" },
       { type: "openMart" },
       { type: "buy", item: "massage" }
     );
-    expect(shopped.stats.hp).toBe(100);
+    expect(shopped.stats.st).toBe(0);
   });
 
   test("다음 주로 하나씩 넘기면 마지막 활동 뒤에 다음 달 월급날로 돌아간다", () => {
@@ -316,8 +347,9 @@ describe("활동 결과", () => {
     expect(s.phase).toBe("menu");
     expect(s.results).toHaveLength(4);
     expect(s.results[3].tier).toBe("tired");
-    // worked by hand with the symmetric activities (meet: 소통 12 협업 5 기술 −3, team: 협업 12 소통 5 문제해결 −3)
-    expect(s.stats).toEqual({ tech: 24, prob: 24, comm: 23, collab: 22, charm: 10, hp: 41, st: 56 });
+    // worked by hand with the symmetric activities (meet: 소통 12 협업 5 기술 −3, team: 협업 12 소통 5 문제해결 −3);
+    // stress by hp at each start: code 70 → 7, bug 62 → 11, meet 52 → 8, team 47 → 8
+    expect(s.stats).toEqual({ tech: 24, prob: 24, comm: 23, collab: 22, charm: 10, hp: 41, st: 54 });
   });
 });
 
@@ -396,22 +428,22 @@ describe("진급 평가와 엔딩", () => {
 
   test("12월 보유금이 1700만 원 이상이면 부자 엔딩이고, 쇼핑으로 그 아래가 되면 아니다", () => {
     // a month's purchases, then the month played out
-    const month = (s: GameState, items: ("laptop" | "chair")[]) =>
+    const month = (s: GameState, items: ItemId[]) =>
       finishMonth(apply(s, { type: "openShop" }, { type: "openMart" }, ...items.map((item) => ({ type: "buy", item }) as const), { type: "closeMart" }, { type: "closeShop" }));
-    const year = (shopping: ("laptop" | "chair")[][]) => {
+    const year = (shopping: ItemId[][]) => {
       let s = started();
       for (let m = 1; m <= 12; m++) s = month(s, shopping[m - 1] ?? []);
       return apply(s, { type: "evaluate" });
     };
 
     expect(year([]).ending?.ending).toBe("rich");
-    const spent200 = year([["laptop"]]);
+    const spent250 = year([["massage"]]);
     // salary 1900 + June hackathon 우수상 50 − spending
-    expect(spent200.money).toBe(1750);
-    expect(spent200.ending?.ending).toBe("rich");
-    const spent300 = year([["laptop"], ["chair"]]);
-    expect(spent300.money).toBe(1650);
-    expect(spent300.ending?.ending).not.toBe("rich");
+    expect(spent250.money).toBe(1700);
+    expect(spent250.ending?.ending).toBe("rich");
+    const spent280 = year([["massage"], ["kbd"]]);
+    expect(spent280.money).toBe(1670);
+    expect(spent280.ending?.ending).not.toBe("rich");
   });
 
   test("체력과 스트레스는 엔딩을 바꾸지 않는다", () => {
@@ -691,7 +723,8 @@ describe("월별 이벤트", () => {
 
   test("팀장님 호출도 능력치 순위를 따른다: 소통력이 가장 높으면 핵심 정리 보고가 대성공이다", () => {
     const s = apply(atEvent(9, { tech: 30, prob: 20, comm: 60, collab: 40 }), { type: "pickEvent", choice: 1 });
-    expect(s.event).toMatchObject({ outcome: "대성공", delta: { comm: 9, prob: 5, st: 3 } });
+    // stress +3 at hp 100 is ×0.7 → 2
+    expect(s.event).toMatchObject({ outcome: "대성공", delta: { comm: 9, prob: 5, st: 2 } });
   });
 
   test.each([
@@ -715,7 +748,8 @@ describe("월별 이벤트", () => {
     // two rests take 기술력 −6 before the event: 66 → 60, 41 → 35, 40 → 34
     expect(at(66).event).toMatchObject({ outcome: "대상", delta: { tech: 10, hp: -10, st: -10 } });
     expect(at(41).event).toMatchObject({ outcome: "우수상", delta: { tech: 6, hp: -10 } });
-    expect(at(40).event).toMatchObject({ outcome: "참가상", delta: { tech: 3, hp: -10, st: 5 } });
+    // 참가상 stress +5 at hp 100 is ×0.7 → 4
+    expect(at(40).event).toMatchObject({ outcome: "참가상", delta: { tech: 3, hp: -10, st: 4 } });
   });
 
   test("해커톤 대상은 상금 100만 원, 우수상은 50만 원을 보유금에 더하고 참가상은 상금이 없다", () => {
@@ -749,6 +783,12 @@ describe("월별 이벤트", () => {
     expect([exam(80), exam(50), exam(20)]).toEqual([15, 10, 0]);
   });
 
+  test("이벤트에서 받는 스트레스도 체력에 따라 달라진다: 시험 불합격 +10이 체력 100이면 7, 20이면 12", () => {
+    const failed = (hp: number) => apply(atEvent(11, { tech: 5, hp }), { type: "pickEvent", choice: 0 }).event;
+    expect(failed(100)).toMatchObject({ outcome: "불합격", delta: { st: 7 } });
+    expect(failed(20)).toMatchObject({ outcome: "불합격", delta: { st: 12 } });
+  });
+
   test("이벤트 중에는 다른 행동을 할 수 없다", () => {
     const s = apply(plan(atMonth(3), ["rest", "rest"]), { type: "run" }, { type: "skipRest" });
     expect(apply(s, { type: "closeEvent" }, { type: "openPlan" }, { type: "evaluate" }).phase).toBe("event");
@@ -777,8 +817,9 @@ describe("능력치 성장 균형", () => {
   });
 
   test("아이템의 능력치 효과도 높은 능력치에서는 덜 오른다", () => {
-    const s = apply(withStats(started(), { tech: 75 }), { type: "openShop" }, { type: "openMart" }, { type: "buy", item: "laptop" });
-    expect(s.stats.tech).toBe(77);
+    // 기계식 키보드 +3 at 75 is ×0.25 → 1
+    const s = apply(withStats(started(), { tech: 75 }), { type: "openShop" }, { type: "openMart" }, { type: "buy", item: "kbd" });
+    expect(s.stats.tech).toBe(76);
   });
 
 });

@@ -7,7 +7,7 @@ export type StatDelta = Partial<Record<StatKey, number>>;
 
 export type ActivityKey = "code" | "bug" | "meet" | "team" | "rest";
 export type OutfitId = "cloth1" | "cloth2" | "cloth3" | "cloth4" | "cloth5";
-export type ItemId = "kbd" | "laptop" | "coffee" | "massage" | "chair";
+export type ItemId = "kbd" | "laptop" | "coffee" | "headset" | "massage";
 
 export const STAT_ORDER: StatKey[] = ["tech", "prob", "comm", "collab", "charm", "hp", "st"];
 
@@ -109,10 +109,10 @@ export interface Item {
 
 export const ITEMS: Item[] = [
   { id: "kbd", icon: "⌨️", name: "기계식 키보드", price: 30, effect: { tech: 3 } },
-  { id: "laptop", icon: "💻", name: "개발용 노트북", price: 200, effect: { tech: 8 } },
-  { id: "coffee", icon: "☕", name: "커피 머신", price: 50, effect: { st: -5 } },
-  { id: "chair", icon: "🪑", name: "게이밍 의자", price: 100, effect: { hp: 5, st: -5 } },
-  { id: "massage", icon: "💆", name: "마사지 기계", price: 20, effect: { hp: 8 } },
+  { id: "laptop", icon: "💻", name: "개발용 노트북", price: 150, effect: { tech: 2, prob: 2 } },
+  { id: "coffee", icon: "☕", name: "커피 머신", price: 20, effect: { st: -3, collab: 2 } },
+  { id: "headset", icon: "🎧", name: "헤드셋", price: 30, effect: { comm: 3 } },
+  { id: "massage", icon: "💆", name: "마사지 기계", price: 250, effect: { st: -10 } },
 ];
 
 /** 엘지마트 items bought per month, across all kinds */
