@@ -107,6 +107,18 @@ test("엘지마트에서는 소모품만 팔고 옷은 팔지 않는다", () => 
   expect(screen.queryByRole("button", { name: /후드티/ })).not.toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: /기계식 키보드/ }));
   expect(screen.getByTestId("money")).toHaveTextContent("220만 원");
+  // no bought-count next to the name
+  expect(screen.getByRole("button", { name: /기계식 키보드/ })).not.toHaveTextContent("×");
+});
+
+test("일정 타일은 지금 능력치와 체력으로 계산한 예상치를 보여 주고, 듀공이 그 뜻을 안내한다", () => {
+  render(<Home />);
+  fireEvent.click(screen.getByRole("button", { name: /새로 시작/ }));
+  fireEvent.click(screen.getByRole("button", { name: /일정 짜기/ }));
+
+  // 체력 70이면 코딩 집중의 스트레스 +8은 +7로 줄어든다
+  expect(screen.getByRole("button", { name: /코딩 집중/ })).toHaveTextContent("🌀+7");
+  expect(screen.getByTestId("dugong-line")).toHaveTextContent("예상치");
 });
 
 /** Jan: buy the hoodie, then play four weeks of `activity`; ends on February's payday. */

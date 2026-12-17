@@ -570,3 +570,10 @@ export function gameReducer(state: GameState, action: GameAction): GameState {
       return notify({ ...state, screen: "ending", ending: judge(wornStats(state), state.bonus, state.money) }, { type: "ending" });
   }
 }
+
+/** What `activity` would change if added next: worked from the stats left after the weeks already planned. */
+export function previewActivity(state: GameState, activity: ActivityKey): StatDelta {
+  let stats = state.stats;
+  for (const entry of schedule(state.slots)) stats = applyActivity(stats, entry.activity, entry.startWeek).stats;
+  return applyActivity(stats, activity, 0).result.delta;
+}
