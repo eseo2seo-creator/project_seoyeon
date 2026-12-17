@@ -81,6 +81,11 @@
     text-shadow: .15cqw .2cqw 0 var(--nv-4);
   }
   & .banner .ttl i { font-style: normal; font-size: .6em; color: var(--gold) }
+  & .banner .mute {
+    position: absolute; right: 1.2%; top: 50%; translate: 0 -50%; z-index: 1; width: 3.6cqw; aspect-ratio: 1; border-radius: 50%;
+    display: grid; place-items: center; font-size: 1.6cqw; cursor: pointer; background: var(--nv-1); border: .2cqw solid var(--gold);
+  }
+  & .banner .mute:hover { border-color: var(--gold-hi) }
 
   /* scene: 3:2 background + transparent layers */
   & .scene { left: .6%; top: 11.4%; width: 69.4%; bottom: .8%; overflow: hidden; background: var(--nv-3) }

@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { Fragment, useEffect, useReducer, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useReducer, useState, useSyncExternalStore, type ReactNode, type MouseEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -53,7 +53,10 @@ import {
 } from "@/lib/game/lines";
 
 import "./game.css";
+import { musicFor } from "@/lib/game/music";
+
 import { PRELOAD, Scene, type LookKey } from "./scene";
+import { sound } from "./sound";
 
 type Dispatch = (action: GameAction) => void;
 
@@ -64,13 +67,25 @@ export function EngineerMaker() {
     for (const src of PRELOAD) new window.Image().src = src;
   }, []);
 
+  const music = musicFor(state);
+  useEffect(() => sound.play(music), [music]);
+
+  // any button press switches sound on (browsers need a gesture first) and blips, except the mute button
+  const onClickCapture = (e: MouseEvent) => {
+    const button = (e.target as Element).closest("button");
+    if (!button) return;
+    sound.unlock();
+    if (!button.classList.contains("mute")) sound.select();
+  };
+
   const quake = quakeDelay(state);
   return (
-    <div className="em-page em">
+    <div className="em-page em" onClickCapture={onClickCapture}>
       <div
         className={`game ${quake === null ? "" : "quake"}`}
         style={quake === null ? undefined : { animationDelay: `${quake}ms` }}
         data-screen={state.screen}
+        data-music={music ?? ""}
       >
         <Banner />
         {state.screen === "title" && <TitleScreen state={state} dispatch={dispatch} />}
@@ -96,6 +111,7 @@ function quakeDelay(state: GameState): number | null {
 }
 
 function Banner() {
+  const muted = useSyncExternalStore(sound.subscribe, () => sound.muted, () => false);
   return (
     <div className="fr navy nodia banner">
       <div className="sky" />
@@ -103,6 +119,15 @@ function Banner() {
       <h1 className="ttl">
         <i>✦</i>엔지니어 메이커<i>✦</i>
       </h1>
+      <button
+        type="button"
+        className="mute"
+        aria-pressed={muted}
+        aria-label={muted ? "소리 켜기" : "소리 끄기"}
+        onClick={() => sound.setMuted(!muted)}
+      >
+        {muted ? "🔇" : "🔊"}
+      </button>
     </div>
   );
 }

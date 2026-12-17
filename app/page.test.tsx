@@ -250,3 +250,27 @@ test("일정을 짤 때 달력에 고른 활동이 주마다 평일에 찍힌다
   expect(week(3).every((d) => d!.endsWith("☕"))).toBe(true);
   expect(week(4)).toEqual(["22", "23", "24", "25", "26", "27", "28"]);
 });
+
+test("제목 줄의 소리 버튼으로 배경음악과 효과음을 끄고 켜며, 고른 값은 다음 방문에도 남는다", () => {
+  localStorage.removeItem("em-muted");
+  render(<Home />);
+  const toggle = screen.getByRole("button", { name: "소리 끄기" });
+  expect(toggle).toHaveAttribute("aria-pressed", "false");
+
+  fireEvent.click(toggle);
+  expect(screen.getByRole("button", { name: "소리 켜기" })).toHaveAttribute("aria-pressed", "true");
+  expect(localStorage.getItem("em-muted")).toBe("1");
+
+  fireEvent.click(screen.getByRole("button", { name: "소리 켜기" }));
+  expect(localStorage.getItem("em-muted")).toBe("0");
+});
+
+test("새로 시작하면 메인 음악, 쇼핑에 들어가면 쇼핑 음악으로 바뀐다", () => {
+  render(<Home />);
+  const music = () => document.querySelector(".game")?.getAttribute("data-music");
+  expect(music()).toBe("");
+  fireEvent.click(screen.getByRole("button", { name: /새로 시작/ }));
+  expect(music()).toBe("main");
+  fireEvent.click(screen.getByRole("button", { name: /쇼핑하기/ }));
+  expect(music()).toBe("shop");
+});
