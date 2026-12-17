@@ -5,6 +5,7 @@ import {
   createGame,
   gameReducer,
   judge,
+  previewActivity,
   wornStats,
   type GameAction,
   type GameState,
@@ -204,6 +205,26 @@ describe("일정 짜기", () => {
 
     expect(s.slots).toEqual(["code", "code"]);
     expect(s.notice).toEqual({ type: "removed", weeksLeft: 2 });
+  });
+});
+
+describe("일정 타일의 예상치", () => {
+  test("지금 능력치와 체력으로 계산한다: 소통력 70·협업력 81·체력 70에서 고객사 미팅은 소통력 +3, 협업력 +1", () => {
+    const s = plan(withStats(started(), { comm: 70, collab: 81 }), []);
+    expect(previewActivity(s, "meet")).toEqual({ comm: 3, collab: 1, tech: -3, hp: -5, st: 7 });
+  });
+
+  test("이미 넣은 일정을 마친 뒤의 능력치와 체력으로 계산한다", () => {
+    // 체력 52에서 코딩 집중 1주를 넣으면 체력 44(피곤)가 되어, 다음 코딩 집중은 효율 80%
+    const s = plan(withStats(started(), { hp: 52 }), ["code"]);
+    expect(previewActivity(s, "code")).toMatchObject({ tech: 10, prob: 4 });
+  });
+
+  test("예상치는 실제로 그 주에 바뀌는 값과 같다", () => {
+    const s = plan(withStats(started(), { comm: 70, collab: 81 }), ["code"]);
+    const expected = previewActivity(s, "meet");
+    const done = apply(plan(withStats(started(), { comm: 70, collab: 81 }), ["code", "meet", "code", "code"]), { type: "run" }, { type: "nextWeek" });
+    expect(done.results[1].delta).toEqual(expected);
   });
 });
 

@@ -165,7 +165,7 @@ function noticeLine(state: GameState): DugongLine {
     case "outfitWorn":
       return say(`*${outfitName(n.outfit)}*${toParticle(outfitName(n.outfit))} 갈아입었듀공.`);
     case "planOpened":
-      return say("4주를 채워 주세듀공. 휴식은 연속 2주가 필요해요.");
+      return say("타일 숫자는 지금 상태로 본 *예상치*예요.\n높은 능력치일수록, 피곤할수록 덜 오르듀공.");
     case "added": {
       const a = ACTIVITIES[n.activity];
       return n.weeksLeft

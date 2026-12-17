@@ -26,6 +26,7 @@ import {
   DEFAULT_NAME,
   gameReducer,
   hasMoreWeeks,
+  previewActivity,
   schedule,
   tierOf,
   wornStats,
@@ -544,7 +545,7 @@ function ActionPanel({ state, dispatch }: { state: GameState; dispatch: Dispatch
               key={it.id}
               row
               icon={it.icon}
-              label={`${it.name}${state.owned[it.id] ? ` ×${state.owned[it.id]}` : ""}`}
+              label={it.name}
               small={`${won(it.price)} · ${formatEffectIcons(it.effect)}`}
               disabled={full || state.money < it.price}
               onClick={() => dispatch({ type: "buy", item: it.id })}
@@ -635,7 +636,7 @@ function ActionPanel({ state, dispatch }: { state: GameState; dispatch: Dispatch
                 tone={TONE[k]}
                 icon={a.icon}
                 label={a.name}
-                small={`${a.weeks}주 · ${formatEffectIcons({ ...a.gain, ...a.cost })}${a.price ? ` 💰-${a.price}` : ""}`}
+                small={`${a.weeks}주 · ${formatEffectIcons(previewActivity(state, k))}${a.price ? ` 💰-${a.price}` : ""}`}
                 disabled={left === 0 || a.weeks > left}
                 onClick={() => dispatch({ type: "addActivity", activity: k })}
               />
